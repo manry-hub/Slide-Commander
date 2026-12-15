@@ -13,7 +13,7 @@ same level or above it. This single rule makes circular imports structurally imp
 | Layer | Module | Role |
 |---|---|---|
 | 0 — Foundation | `config.py` | Immutable dataclass holding every runtime value (port, model path, flags). Imported by everyone; imports nothing from the project. |
-| 1 — Leaf workers | `keyboard.py` | Translates command names (`"next"`, `"back"`, …) to OS key-press events via PyAutoGUI. Knows nothing about networking or voice. |
+| 1 — Leaf workers | `keyboard.py` | Translates command names (`"next"`, `"back"`, `"close"`, `"super"`, …) and mouse events (`move_mouse`, `click_mouse`, `scroll_mouse`) to OS input via `PyAutoGUI` (Windows/macOS/X11) or `evdev.UInput` (Linux Wayland). |
 | 1 — Leaf workers | `qr_display.py` | Generates and prints the terminal ASCII QR code. Needs only the server URL from Config. |
 | 2 — Input handlers | `voice.py` | Captures microphone audio, runs faster-whisper keyword spotting, and calls `keyboard.execute()` directly on a match. Does **not** import `server.py`. |
 | 2 — Input handlers | `server.py` | Runs the Flask + Flask-SocketIO HTTP/WebSocket server. Receives button-press events from the phone and calls `keyboard.execute()`. Does **not** import `voice.py`. |
@@ -33,7 +33,7 @@ graph TD
     main["<b>main.py</b><br/>Entry point · CLI args · startup sequence"]
     server["<b>server.py</b><br/>Flask · Flask-SocketIO · HTTP + WebSocket hub"]
     voice["<b>voice.py</b><br/>faster-whisper · audio capture · keyword spotting"]
-    keyboard["<b>keyboard.py</b><br/>PyAutoGUI · command→key map · platform branch"]
+    keyboard["<b>keyboard.py</b><br/>PyAutoGUI / evdev UInput · keyboard + mouse"]
     qr["<b>qr_display.py</b><br/>qrcode + Pillow · ASCII QR · terminal output"]
     config["<b>config.py</b><br/>Dataclass · all defaults · CLI-override values"]
 

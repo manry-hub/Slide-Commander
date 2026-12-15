@@ -11,50 +11,25 @@
 
 ```
 ╔═══════════════════════════════════════╗
-║░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░║  ← Status bar (OS)
+║░░  SLIDECOMMANDER     [⛶] ● ONLINE  ░░║  ← Header + Fullscreen + Status
 ╠═══════════════════════════════════════╣
-║░░  SlideCommander            ●  LIVE ░║  ← Header
-║░░  v1.0                               ║    ● green = connected
-╠═══════════════════════════════════════╣    ● red   = disconnected
-║░░                                   ░░║
-║░░        ┌─────────────────────┐    ░░║
-║░░        │                     │    ░░║  ← Timer block
-║░░        │     ⏱  00:00        │    ░░║
-║░░        │                     │    ░░║
-║░░        └─────────────────────┘    ░░║
-║░░                                   ░░║
-║░░   [ ▶ START ]  [ ‖ PAUSE ]        ░░║  ← Timer controls
-║░░                                   ░░║
+║░░  ● MIC OFF  |||||||||||||         ░░║  ← Voice status + waveform
+╠═══════════════════════════════════════╣
+║░░  00:00    [START] [RESET] [ESC]   ░░║  ← Timer + Escape
 ╠═══════════════════════════════════════╣
 ║░░                                   ░░║
-║░░   🎤  Voice: ON  │  Listening...  ░░║  ← Voice indicator
+║░░                                   ░░║
+║░░            TOUCHPAD               ░░║  ← 1-finger move (60 Hz)
+║░░  1-finger move · Tap · 2-finger   ░░║    Tap = Left Click
+║░░                                   ░░║    2-finger = Vertical Scroll
 ║░░                                   ░░║
 ╠═══════════════════════════════════════╣
-║░░                                   ░░║
-║░░  ┌─────────────┐ ┌─────────────┐  ░░║
-║░░  │             │ │             │  ░░║
-║░░  │             │ │             │  ░░║
-║░░  │  ◀  BACK   │ │   NEXT  ▶  │  ░░║  ← PRIMARY buttons
-║░░  │             │ │             │  ░░║  (96px tall, full-half width)
-║░░  │             │ │             │  ░░║
-║░░  └─────────────┘ └─────────────┘  ░░║
-║░░                                   ░░║
-╠═══════════════════════════════════════╣
-║░░                                   ░░║
-║░░  ┌─────────────┐ ┌─────────────┐  ░░║
-║░░  │  ⏮  FIRST  │ │  LAST  ⏭  │  ░░║  ← SECONDARY buttons
-║░░  └─────────────┘ └─────────────┘  ░░║  (64px tall)
-║░░                                   ░░║
-╠═══════════════════════════════════════╣
-║░░                                   ░░║
-║░░   Last command:  [ NEXT  ▶ ]      ░░║  ← Command echo badge
-║░░                                   ░░║
-╠═══════════════════════════════════════╣
-║░░                                   ░░║
-║░░  http://192.168.0.170:5000  v1.0  ░░║  ← Footer (server URL)
-║░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░║
+║░░  [ WIN / SUPER ] [ RIGHT CLICK ]  ░░║  ← Quick mouse/OS buttons
+║░░  SPEED  ─────●─────────  1.6x     ░░║  ← Sensitivity slider (0.8x–3.0x)
 ╚═══════════════════════════════════════╝
 ```
+
+> **100% Offline:** `static/socket.io.min.js` is bundled locally so the phone UI connects even over a mobile hotspot with mobile data turned off.
 
 ---
 

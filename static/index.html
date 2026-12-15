@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width,initial-scale=1.0,user-scalable=no"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,user-scalable=no,viewport-fit=cover"/>
   <meta name="theme-color" content="#020817"/>
   <meta name="apple-mobile-web-app-capable" content="yes"/>
   <title>SlideCommander</title>
@@ -238,8 +238,8 @@
       background: rgba(6,11,22,0.88);
       backdrop-filter: blur(18px);
       -webkit-backdrop-filter: blur(18px);
-      border-top: 1px solid rgba(148,163,184,0.08);
-      padding: var(--dock-pt) var(--dock-px) var(--dock-pb);
+      border-bottom: 1px solid rgba(148,163,184,0.08);
+      padding: 6px 14px;
       display: flex; flex-direction: column; gap: var(--dock-gap);
       flex-shrink: 0;
       width: 100%;
@@ -329,6 +329,23 @@
                   inset 0 1px 0 rgba(255,255,255,.09);
     }
 
+    /* Present mode selector */
+    .mode-bar {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+      margin-bottom: 8px;
+    }
+    .mode-pill {
+      padding: 6px 4px; border-radius: 9px; border: 1px solid rgba(148,163,184,.12);
+      background: rgba(15,23,42,.55); color: #64748b;
+      font-size: .62rem; font-weight: 700; letter-spacing: .04em;
+      cursor: pointer; transition: all .15s; text-align: center;
+    }
+    .mode-pill.active {
+      background: rgba(37,99,235,.22);
+      border-color: rgba(96,165,250,.45);
+      color: #93c5fd;
+    }
+
     /* Ripple */
     .ripple {
       position: absolute; border-radius: 50%;
@@ -413,6 +430,56 @@
       margin-left: auto; font-size: .55rem; letter-spacing: .06em; color: #1e293b;
     }
     @media (max-height: 499px) { .slide-swipe-hint { display: none; } }
+
+    /* Header */
+    /* Touchpad panel — full spacious middle area */
+    .viz-area {
+      flex: 1; min-height: 0;
+      display: flex; flex-direction: column;
+      padding: 6px 12px 6px;
+    }
+    #touchpad-panel {
+      display: flex; flex-direction: column; gap: 8px;
+      width: 100%; height: 100%; flex: 1; min-height: 0;
+    }
+    .tp-surface {
+      flex: 1; min-height: 220px; width: 100%;
+      border-radius: 18px;
+      background: radial-gradient(circle at 50% 45%, rgba(30,58,138,.20), rgba(15,23,42,.85));
+      border: 1px solid rgba(96,165,250,.26);
+      box-shadow: inset 0 0 32px rgba(15,23,42,.9);
+      touch-action: none; user-select: none; -webkit-user-select: none;
+      display: flex; align-items: center; justify-content: center;
+      color: #475569; font-size: .7rem; letter-spacing: .08em; text-align: center;
+      padding: 12px;
+    }
+    .tp-surface.touching {
+      border-color: rgba(96,165,250,.55);
+      box-shadow: inset 0 0 32px rgba(59,130,246,.16);
+    }
+    .tp-sens-row {
+      display: flex; align-items: center; gap: 10px;
+      font-size: .62rem; color: #64748b; letter-spacing: .08em;
+    }
+    .tp-sens-row input[type=range] { flex: 1; accent-color: #3b82f6; }
+    .tp-clicks {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+    }
+    .tp-btn {
+      padding: 10px 8px; border-radius: 11px;
+      background: rgba(30,41,59,.65); border: 1px solid rgba(148,163,184,.16);
+      color: #cbd5e1; font-size: .7rem; font-weight: 700; letter-spacing: .08em;
+      cursor: pointer; touch-action: manipulation;
+    }
+    .tp-btn:active { transform: scale(.97); background: rgba(59,130,246,.25); }
+    .hdr-right { display: flex; align-items: center; gap: 8px; }
+    .fs-btn {
+      display: flex; align-items: center; justify-content: center;
+      width: 28px; height: 24px; border-radius: 7px;
+      background: rgba(15,23,42,.85); border: 1px solid rgba(148,163,184,.16);
+      color: #94a3b8; font-size: .8rem; cursor: pointer; touch-action: manipulation;
+    }
+    .fs-btn:active { background: rgba(59,130,246,.25); color: #93c5fd; }
   </style>
 </head>
 <body>
@@ -425,9 +492,12 @@
   <div class="logo">
     <span class="logo-hi">SLIDE</span><span style="color:#cbd5e1;">COMMANDER</span>
   </div>
-  <div class="status-pill">
-    <span class="s-dot" id="s-dot"></span>
-    <span class="s-label" id="s-label">OFFLINE</span>
+  <div class="hdr-right">
+    <button class="fs-btn" id="btn-fs" title="Fullscreen" aria-label="Toggle Fullscreen">⛶</button>
+    <div class="status-pill">
+      <span class="s-dot" id="s-dot"></span>
+      <span class="s-label" id="s-label">OFFLINE</span>
+    </div>
   </div>
 </header>
 
@@ -442,81 +512,35 @@
   <span id="last-vcmd"></span>
 </div>
 
-<!-- ── Viz area ────────────────────────────────────────────────────────────── -->
-<div class="viz-area">
-
-  <!-- Central orb -->
-  <div class="orb-wrap">
-    <div class="scan-ring"></div>
-    <div class="ring-outer"></div>
-    <div class="ring-inner"></div>
-    <div class="orb-core" id="orb-core">
-      <div class="orb-icon" id="orb-icon">◈</div>
-      <div class="orb-cmd"  id="orb-cmd">STANDBY</div>
-      <div class="orb-sub"  id="orb-sub">AWAITING COMMAND</div>
-      <div id="latency"></div>
-    </div>
-  </div>
-
-  <!-- Command history ticker -->
-  <div class="cmd-history" id="cmd-history">
-    <span class="hist-item" style="opacity:.15">— — —</span>
-  </div>
-
-</div>
-
-<!-- ── Control dock ────────────────────────────────────────────────────────── -->
+<!-- ── Timer + ESC (below MIC strip) ───────────────────────────────────────── -->
 <div class="ctrl-dock">
-
-  <!-- Timer -->
   <div class="timer-row">
     <span id="timer-display">00:00</span>
     <button class="btn-t" id="btn-ts" onclick="timerToggle()">START</button>
-    <button class="btn-t" onclick="timerReset()">RESET</button>
+    <button class="btn-t" id="btn-ts-reset" onclick="timerReset()">RESET</button>
+    <button class="btn-t cmd-btn" data-action="close">ESC</button>
   </div>
-
-  <!-- Slide number + swipe hint -->
-  <div class="slide-row">
-    <span class="slide-label">SLIDE</span>
-    <span id="slide-num" class="slide-num">—</span>
-    <span class="slide-swipe-hint">← swipe to advance →</span>
-  </div>
-
-  <!-- FIRST / LAST segmented ghost bar -->
-  <div class="seg-bar">
-    <button class="seg-btn cmd-btn" data-action="first">
-      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-        <polyline points="19 20 9 12 19 4"/><line x1="5" y1="19" x2="5" y2="5"/>
-      </svg>
-      FIRST
-    </button>
-    <button class="seg-btn cmd-btn" data-action="last">
-      LAST
-      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-        <polyline points="5 4 15 12 5 20"/><line x1="19" y1="5" x2="19" y2="19"/>
-      </svg>
-    </button>
-  </div>
-
-  <!-- BACK / NEXT primary row -->
-  <div class="nav-row">
-    <button class="btn-back cmd-btn" data-action="back">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
-        <polyline points="15 18 9 12 15 6"/>
-      </svg>
-      BACK
-    </button>
-    <button class="btn-next cmd-btn" data-action="next">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" style="filter:drop-shadow(0 0 5px rgba(96,165,250,.6))">
-        <polyline points="9 18 15 12 9 6"/>
-      </svg>
-      NEXT
-    </button>
-  </div>
-
 </div>
 
-<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<!-- ── Touchpad area ───────────────────────────────────────────────────────── -->
+<div class="viz-area">
+  <div id="touchpad-panel">
+    <div class="tp-surface" id="tp-surface">
+      TOUCHPAD<br>1-finger move · Tap click · 2-finger scroll
+    </div>
+    <div class="tp-clicks">
+      <button class="tp-btn cmd-btn" data-action="super">WIN / SUPER</button>
+      <button class="tp-btn" id="tp-right">RIGHT CLICK</button>
+    </div>
+    <div class="tp-sens-row">
+      <span>SPEED</span>
+      <input type="range" id="tp-sens" min="0.8" max="3.0" step="0.1" value="1.6">
+      <span id="tp-sens-val">1.6x</span>
+    </div>
+  </div>
+</div>
+
+<script src="/static/socket.io.min.js"></script>
 <script>
 // ── Particle canvas ────────────────────────────────────────────────────────
 (function () {
@@ -613,59 +637,6 @@ function timerReset() {
   document.getElementById('btn-ts').textContent='START';
 }
 
-// ── Orb feedback ───────────────────────────────────────────────────────────
-const ICONS = { next:'→', back:'←', first:'«', last:'»', pause:'⏸', open:'▶', close:'⏹', default:'◈' };
-const LABELS = { next:'NEXT', back:'BACK', first:'FIRST', last:'LAST', pause:'PAUSE', open:'OPEN', close:'CLOSE' };
-let _orbTimeout;
-
-function orbFlash(action) {
-  const core  = document.getElementById('orb-core');
-  const icon  = document.getElementById('orb-icon');
-  const cmd   = document.getElementById('orb-cmd');
-  const sub   = document.getElementById('orb-sub');
-
-  // Resolve display strings — goto:N gets its own label
-  const isGoto = action.startsWith('goto:');
-  const displayIcon  = isGoto ? ICONS.default : (ICONS[action]  || ICONS.default);
-  const displayLabel = isGoto ? ('SLIDE ' + action.slice(5)) : (LABELS[action] || action.toUpperCase());
-
-  // Emit pulse rings
-  for (let i=0; i<2; i++) {
-    const p = document.createElement('div');
-    p.className = 'pulse-emit';
-    p.style.animationDelay = (i*0.18)+'s';
-    core.appendChild(p);
-    p.addEventListener('animationend', ()=>p.remove());
-  }
-
-  icon.textContent = displayIcon;
-  icon.style.color = '#93c5fd';
-  icon.style.textShadow = '0 0 20px rgba(96,165,250,.7)';
-  cmd.textContent  = displayLabel;
-  sub.textContent  = '';
-
-  clearTimeout(_orbTimeout);
-  _orbTimeout = setTimeout(()=>{
-    icon.textContent = ICONS.default;
-    icon.style.color = '';
-    icon.style.textShadow = '';
-    cmd.textContent  = 'STANDBY';
-    sub.textContent  = 'AWAITING COMMAND';
-  }, 1800);
-}
-
-// ── Command history ────────────────────────────────────────────────────────
-const _hist = [];
-function addHistory(action) {
-  _hist.unshift(action.toUpperCase());
-  if (_hist.length > 4) _hist.pop();
-  const el = document.getElementById('cmd-history');
-  el.innerHTML = _hist.map((c,i) =>
-    `<span class="hist-item${i===0?' fresh':''}" style="opacity:${1-i*.22}">${c}</span>`
-    + (i < _hist.length-1 ? '<span class="hist-sep">›</span>' : '')
-  ).join('');
-}
-
 // ── Ripple ─────────────────────────────────────────────────────────────────
 function addRipple(e) {
   const btn  = e.currentTarget;
@@ -685,10 +656,9 @@ const $slabel = document.getElementById('s-label');
 const $micdot = document.getElementById('mic-dot');
 const $vstate = document.getElementById('voice-state');
 const $vcmd   = document.getElementById('last-vcmd');
-const $lat    = document.getElementById('latency');
 
 // ── Socket events ──────────────────────────────────────────────────────────
-const socket = io({ reconnectionDelay:1000, reconnectionDelayMax:5000 });
+const socket = io({ transports: ['websocket', 'polling'], reconnectionDelay:1000, reconnectionDelayMax:5000 });
 
 socket.on('connect', () => {
   $sdot.classList.add('online');
@@ -709,14 +679,7 @@ function _voiceIdle() {
   document.querySelectorAll('.wb').forEach(b => b.classList.add('paused'));
 }
 
-const $slideNum = document.getElementById('slide-num');
-
 socket.on('ack', data => {
-  if (data.latency_ms != null) $lat.textContent = data.latency_ms + 'ms';
-
-  // Slide counter — update whenever server sends a reliable slide number
-  if (data.slide != null) $slideNum.textContent = data.slide;
-
   if (data.source === 'voice') {
     // Haptic pulse on voice match so the presenter feels confirmation
     if (navigator.vibrate) navigator.vibrate(50);
@@ -726,9 +689,6 @@ socket.on('ack', data => {
     document.querySelectorAll('.wb').forEach(b => b.classList.remove('paused'));
     clearTimeout(_voiceIdleTimer);
     _voiceIdleTimer = setTimeout(_voiceIdle, 5000);
-    // Mirror orb + history for voice commands the same as button presses
-    orbFlash(data.action);
-    addHistory(data.action);
   }
 });
 
@@ -738,8 +698,6 @@ function _sendCmd(action, source = 'button') {
   const now = Date.now();
   if (now - (_lastCmdTime[action] || 0) < 350) return false;
   _lastCmdTime[action] = now;
-  orbFlash(action);
-  addHistory(action);
   socket.emit('command', { action, source, ts: now });
   return true;
 }
@@ -760,31 +718,132 @@ document.querySelectorAll('.cmd-btn').forEach(btn => {
   });
 });
 
-// ── Swipe gestures ─────────────────────────────────────────────────────────
-// Swipe left → next slide; swipe right → back.
-// Ignores swipes that start on a button so the control dock is unaffected.
+// ── Touchpad (60 Hz rAF batching + sub-pixel accumulator) ──────────────────
 (function () {
-  const SWIPE_MIN_PX  = 60;   // minimum horizontal distance to qualify
-  const SWIPE_RATIO   = 1.5;  // horizontal must dominate vertical by this ratio
-  let _sx = 0, _sy = 0, _armed = false;
+  const $pad   = document.getElementById('tp-surface');
+  const $sens  = document.getElementById('tp-sens');
+  const $sVal  = document.getElementById('tp-sens-val');
+  const $right = document.getElementById('tp-right');
 
-  document.addEventListener('touchstart', e => {
-    if (e.target.closest('button')) { _armed = false; return; }
-    _sx = e.touches[0].clientX;
-    _sy = e.touches[0].clientY;
-    _armed = true;
-  }, { passive: true });
-
-  document.addEventListener('touchend', e => {
-    if (!_armed) return;
-    _armed = false;
-    const dx = e.changedTouches[0].clientX - _sx;
-    const dy = e.changedTouches[0].clientY - _sy;
-    if (Math.abs(dx) >= SWIPE_MIN_PX && Math.abs(dx) >= Math.abs(dy) * SWIPE_RATIO) {
-      if (navigator.vibrate) navigator.vibrate(30); // brief haptic on swipe detect
-      _sendCmd(dx < 0 ? 'next' : 'back', 'swipe');
+  let sens = 1.6;
+  try {
+    const saved = parseFloat(localStorage.getItem('sc_tp_sens'));
+    if (!isNaN(saved) && saved >= 0.8 && saved <= 3.0) {
+      sens = saved;
+      $sens.value = String(saved);
+      $sVal.textContent = saved.toFixed(1) + 'x';
     }
-  }, { passive: true });
+  } catch (_) {}
+
+  $sens.addEventListener('input', () => {
+    sens = parseFloat($sens.value);
+    $sVal.textContent = sens.toFixed(1) + 'x';
+    try { localStorage.setItem('sc_tp_sens', String(sens)); } catch (_) {}
+  });
+
+  let lastX = 0, lastY = 0, startTime = 0, travel = 0, isTwoFinger = false;
+  let scrollLastY = 0, scrollRem = 0;
+  let accDx = 0, accDy = 0, remX = 0, remY = 0, rafId = null, lastEmit = 0;
+
+  function flushMove(ts) {
+    rafId = null;
+    if (ts - lastEmit < 16) {
+      if (accDx !== 0 || accDy !== 0) rafId = requestAnimationFrame(flushMove);
+      return;
+    }
+    lastEmit = ts;
+    const rawX = accDx * sens + remX;
+    const rawY = accDy * sens + remY;
+    accDx = 0; accDy = 0;
+    const sendX = Math.trunc(rawX);
+    const sendY = Math.trunc(rawY);
+    remX = rawX - sendX;
+    remY = rawY - sendY;
+    if (sendX !== 0 || sendY !== 0) {
+      socket.emit('mouse_move', { dx: sendX, dy: sendY });
+    }
+  }
+
+  $pad.addEventListener('touchstart', e => {
+    e.preventDefault();
+    $pad.classList.add('touching');
+    if (e.touches.length === 2) {
+      isTwoFinger = true;
+      scrollLastY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+      scrollRem = 0;
+    } else if (e.touches.length === 1) {
+      isTwoFinger = false;
+      lastX = e.touches[0].clientX;
+      lastY = e.touches[0].clientY;
+      startTime = Date.now();
+      travel = 0;
+      remX = 0; remY = 0;
+    }
+  }, { passive: false });
+
+  $pad.addEventListener('touchmove', e => {
+    e.preventDefault();
+    if (e.touches.length === 2) {
+      isTwoFinger = true;
+      const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+      const dy = midY - scrollLastY;
+      scrollLastY = midY;
+      scrollRem += dy / 18;
+      const ticks = Math.trunc(scrollRem);
+      if (ticks !== 0) {
+        scrollRem -= ticks;
+        socket.emit('mouse_scroll', { dy: ticks });
+      }
+      return;
+    }
+    if (e.touches.length === 1 && !isTwoFinger) {
+      const cx = e.touches[0].clientX;
+      const cy = e.touches[0].clientY;
+      const dx = cx - lastX;
+      const dy = cy - lastY;
+      lastX = cx; lastY = cy;
+      travel += Math.abs(dx) + Math.abs(dy);
+      accDx += dx;
+      accDy += dy;
+      if (!rafId) rafId = requestAnimationFrame(flushMove);
+    }
+  }, { passive: false });
+
+  $pad.addEventListener('touchend', e => {
+    e.preventDefault();
+    if (e.touches.length === 0) {
+      $pad.classList.remove('touching');
+      if (!isTwoFinger && travel < 10 && (Date.now() - startTime) < 240) {
+        socket.emit('mouse_click', { button: 'left' });
+      }
+      isTwoFinger = false;
+    }
+  }, { passive: false });
+
+  function bindClickBtn(btn, button) {
+    btn.addEventListener('touchend', e => {
+      e.preventDefault();
+      socket.emit('mouse_click', { button });
+    });
+    btn.addEventListener('click', () => socket.emit('mouse_click', { button }));
+  }
+  bindClickBtn($right, 'right');
+})();
+
+// ── Fullscreen toggle ──────────────────────────────────────────────────────
+(function () {
+  const $fs = document.getElementById('btn-fs');
+  function syncFsBtn() {
+    $fs.textContent = document.fullscreenElement ? '✕' : '⛶';
+  }
+  $fs.addEventListener('click', () => {
+    if (document.fullscreenElement) {
+      if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    } else if (document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+    }
+  });
+  document.addEventListener('fullscreenchange', syncFsBtn);
 })();
 </script>
 </body>

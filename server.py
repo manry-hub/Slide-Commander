@@ -24,7 +24,10 @@ app = Flask(__name__, static_folder="static")
 app.config["SECRET_KEY"] = "slidecommander-dev"
 socketio = SocketIO(app, cors_allowed_origins="*", async_mode="threading")
 
-ALLOWED_ACTIONS: frozenset[str] = frozenset({"next", "back", "first", "last", "pause", "open", "close"})
+ALLOWED_ACTIONS: frozenset[str] = frozenset({
+    "next", "back", "first", "last", "pause",
+    "open", "open_ctrl_f5", "open_canva", "close", "super",
+})
 
 # Module-level config set by start_server() before socketio.run()
 _config: Optional[Config] = None
@@ -129,6 +132,37 @@ def handle_command(data: dict):
     print(f"  [CMD] {action:<6s}  source={source}  ts={server_ts}")
 
 
+@socketio.on("mouse_move")
+def handle_mouse_move(data: dict):
+    """Relative cursor movement from phone touchpad (no ack/log for low latency)."""
+    try:
+        dx = max(-500, min(500, int(round(float(data.get("dx", 0))))))
+        dy = max(-500, min(500, int(round(float(data.get("dy", 0))))))
+    except (TypeError, ValueError):
+        return
+    if dx or dy:
+        keyboard.move_mouse(dx, dy)
+
+
+@socketio.on("mouse_click")
+def handle_mouse_click(data: dict):
+    """Left/right mouse click from phone touchpad."""
+    button = data.get("button", "left")
+    if button in ("left", "right"):
+        keyboard.click_mouse(button)
+
+
+@socketio.on("mouse_scroll")
+def handle_mouse_scroll(data: dict):
+    """Vertical wheel scroll from phone touchpad."""
+    try:
+        dy = max(-20, min(20, int(round(float(data.get("dy", 0))))))
+    except (TypeError, ValueError):
+        return
+    if dy:
+        keyboard.scroll_mouse(dy)
+
+
 # ── Public API ────────────────────────────────────────────────────────────────
 
 def broadcast_voice_event(action: str) -> None:
@@ -158,10 +192,12 @@ def start_server(cfg: Config, keyboard_callback: Optional[Callable[[str], None]]
     local_ip = get_local_ip()
     print(f"  [SERVER] LAN IP detected: {local_ip}")
     print(f"  [SERVER] listening on 0.0.0.0:{cfg.port}")
+    keyboard.warmup()
     socketio.run(
         app,
         host="0.0.0.0",
         port=cfg.port,
         use_reloader=False,
         log_output=False,
+        allow_unsafe_werkzeug=True,
     )

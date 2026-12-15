@@ -15,10 +15,13 @@ of the application:
 
 | # | Event | Direction | Purpose |
 |---|---|---|---|
-| 1 | `command` | Client → Server | Send a slide navigation or pause action |
+| 1 | `command` | Client → Server | Send a slide navigation, `super`, `close`, or pause action |
 | 2 | `ack` | Server → Client | Confirm a command was received and executed |
 | 3 | `error` | Server → Client | Report a failure (unknown command, bad PIN, etc.) |
 | 4 | `auth` | Client → Server | Submit a PIN when the server runs in `--pin` mode |
+| 5 | `mouse_move` | Client → Server | Relative cursor movement `{ dx, dy }` from touchpad (no `ack`) |
+| 6 | `mouse_click` | Client → Server | Mouse click `{ button: "left" \| "right" }` from touchpad (no `ack`) |
+| 7 | `mouse_scroll` | Client → Server | Vertical wheel scroll `{ dy }` from 2-finger gesture (no `ack`) |
 
 All timestamps are **Unix epoch milliseconds** (integer). All string fields are
 lowercase unless noted otherwise. Unknown fields in any payload MUST be silently
@@ -35,7 +38,7 @@ on the host machine and needs to be echoed to connected clients.
 
 | Field | Type | Required | Allowed Values | Description |
 |---|---|---|---|---|
-| `action` | string | **Required** | `"next"` `"back"` `"first"` `"last"` `"pause"` | The slide navigation or timer action to perform. Any other value MUST be rejected with an `error` response. |
+| `action` | string | **Required** | `"next"` `"back"` `"first"` `"last"` `"pause"` `"open"` `"open_ctrl_f5"` `"open_canva"` `"close"` `"super"` | The command action to perform. Any other value MUST be rejected with an `error` response. |
 | `source` | string | Optional | `"button"` `"voice"` | Origin of the command. Used by the server to annotate the `ack` and update the voice indicator on other connected clients. Defaults to `"button"` if omitted. |
 | `ts` | integer | Optional | Unix ms | Client-side timestamp at the moment of the tap/detection. Used for latency logging only; not acted upon by the server. |
 
@@ -47,6 +50,11 @@ on the host machine and needs to be echoed to connected clients.
 | `"back"` | `LEFT` arrow | FR-03 |
 | `"first"` | `CTRL+HOME` / `CMD+HOME` | FR-03 |
 | `"last"` | `CTRL+END` / `CMD+END` | FR-03 |
+| `"open"` | `F5` | FR-03 |
+| `"open_ctrl_f5"` | `CTRL+F5` | FR-03 |
+| `"open_canva"` | `CTRL+ALT+P` | FR-03 |
+| `"close"` | `ESCAPE` | FR-03 |
+| `"super"` | `WIN` / `Super_L` | — |
 | `"pause"` | *(timer toggle — no key sent)* | FR-02 |
 
 ### Example Payloads

@@ -15,6 +15,7 @@ import queue as _queue
 import re
 import threading
 import time
+import traceback
 from typing import Callable, Optional
 
 import keyboard
@@ -23,14 +24,11 @@ from config import Config
 _SAMPLE_RATE = 16_000
 _BLOCK_DURATION_S = 0.5
 _BLOCK_SAMPLES = int(_SAMPLE_RATE * _BLOCK_DURATION_S)
-_WINDOW_BLOCKS = 4          # 2-second audio window per Whisper call
-_STEP_BLOCKS = 2            # slide by 1 s — inference runs every ~1 s
+_WINDOW_BLOCKS = 3          # 1.5-second audio window per Whisper call
+_STEP_BLOCKS = 1            # slide by 0.5 s — inference runs every ~0.5 s
 _COMMAND_COOLDOWN_S = 1.5   # must exceed step interval (1.0 s) to prevent overlap-window duplicates
 
 _PUNCT_RE = re.compile(r"[^\w\s]")  # strip everything that isn't a word char or space
-
-# "slide N" — the canonical shorthand trigger (FR-04-SS).
-_GOTO_SLIDE_RE = re.compile(r"\bslide\s+(\d+)\b")
 
 # Wake-word gate (FR-04-WW): only active when cfg.wake_word is True.
 # "ON" activates, "OFF" deactivates. 30 s idle timeout is a safety net.
@@ -38,27 +36,17 @@ _WAKE_RE  = re.compile(r"\bon\b")
 _SLEEP_RE = re.compile(r"\boff\b")
 _WAKE_TIMEOUT_S = 30.0
 
-# Voice phrase → SlideCommander action.  Multi-word phrases checked via subset match.
+# Exact normalized voice phrase → SlideCommander action.
 _KEYWORD_MAP: dict[str, str] = {
-    "next":      "next",
-    "forward":   "next",
-    "back":      "back",
-    "previous":  "back",
-    "prev":      "back",
-    "start":     "first",
-    "first":     "first",
-    "beginning": "first",
-    "end":       "last",
-    "last":      "last",
-    "final":     "last",
-    "pause":     "pause",
-    "stop":      "pause",
-    "resume":    "pause",
-    "open":      "open",    # enter slide-show mode (FR-04-OS)
-    "present":   "open",    # synonym: "present" / "start presenting"
-    "close":     "close",   # exit slide-show mode
-    "exit":      "close",   # synonym: "exit"
-    "quit":      "close",   # synonym: "quit"
+    "next":   "next",
+    "thanks": "next",
+    "x":      "next",
+    "es":     "next",
+    "night":  "next",
+    "back":   "back",
+    "bye":    "back",
+    "wait":   "back",
+    "right":  "back",
 }
 
 
@@ -67,49 +55,53 @@ def _clean(raw: str) -> str:
     return _PUNCT_RE.sub("", raw.lower()).strip()
 
 
+def _fire_command(
+    command: str,
+    on_command: Optional[Callable[[str], None]],
+) -> bool:
+    """Execute *command* and invoke *on_command*, isolating errors from the mic loop."""
+    try:
+        keyboard.execute(command)
+    except Exception as exc:
+        print(f"  [VOICE][ERROR] Keyboard execution failed for {command!r} ({type(exc).__name__}: {exc})")
+        traceback.print_exc()
+        return False
+
+    if on_command:
+        try:
+            on_command(command)
+        except Exception as exc:
+            print(f"  [VOICE][ERROR] on_command callback failed for {command!r} ({type(exc).__name__}: {exc})")
+            traceback.print_exc()
+    return True
+
+
 def _dispatch(
     text: str,
     last_command_time: dict[str, float],
     on_command: Optional[Callable[[str], None]],
 ) -> bool:
     """
-    Scan cleaned *text* for a trigger keyword, apply 500 ms debounce
-    (Algorithm 10.1), then fire keyboard.execute() and *on_command*.
+    Normalize *text* and match exact supported commands ('next', 'back'),
+    apply 1.5 s debounce, then fire keyboard.execute() and *on_command*.
 
     Returns True if a command was dispatched, False if suppressed or not found.
     Exposed at module level so unit tests can drive it directly.
     """
-    match = _GOTO_SLIDE_RE.search(text)
-    if match:
-        command = f"goto:{match.group(1)}"
-        now = time.time()
-        since = now - last_command_time.get(command, now - _COMMAND_COOLDOWN_S)
-        if since < _COMMAND_COOLDOWN_S:
-            print("  [VOICE] Ignored (debouncing)")
-            return False
-        last_command_time[command] = now
-        print(f"  [VOICE] Command detected: GO TO SLIDE {match.group(1)}")
-        keyboard.execute(command)
-        if on_command:
-            on_command(command)
-        return True
+    normalized = _clean(text)
+    command = _KEYWORD_MAP.get(normalized)
+    if command is None:
+        return False
 
-    word_set = set(text.split())
-    for keyword, command in _KEYWORD_MAP.items():
-        if all(w in word_set for w in keyword.split()):
-            now = time.time()
-            # Default sentinel is (now - cooldown) so the very first call always passes.
-            since = now - last_command_time.get(command, now - _COMMAND_COOLDOWN_S)
-            if since < _COMMAND_COOLDOWN_S:
-                print("  [VOICE] Ignored (debouncing)")
-                return False
-            last_command_time[command] = now
-            print(f"  [VOICE] Command detected: {keyword.upper()}")
-            keyboard.execute(command)
-            if on_command:
-                on_command(command)
-            return True
-    return False
+    now = time.time()
+    # Default sentinel is (now - cooldown) so the very first call always passes.
+    since = now - last_command_time.get(command, now - _COMMAND_COOLDOWN_S)
+    if since < _COMMAND_COOLDOWN_S:
+        print("  [VOICE] Ignored (debouncing)")
+        return False
+    last_command_time[command] = now
+    print(f"  [VOICE] Command detected: {normalized.upper()}")
+    return _fire_command(command, on_command)
 
 
 def _worker(cfg: Config, on_command: Optional[Callable[[str], None]]) -> None:
@@ -120,7 +112,7 @@ def _worker(cfg: Config, on_command: Optional[Callable[[str], None]]) -> None:
 
     # ── Load Whisper model ─────────────────────────────────────────────────────
     try:
-        model = WhisperModel(cfg.model_path, device="cpu", compute_type="int8")
+        model = WhisperModel(cfg.model_path, device="cpu", compute_type="int8", cpu_threads=4)
         print(f"  [VOICE] Whisper model '{cfg.model_path}' loaded.")
     except Exception as exc:
         print(f"  [VOICE][ERROR] Failed to load Whisper model: {exc}")
@@ -145,7 +137,9 @@ def _worker(cfg: Config, on_command: Optional[Callable[[str], None]]) -> None:
             blocksize=_BLOCK_SAMPLES,
             callback=_audio_callback,
         )
-    except Exception:
+    except Exception as exc:
+        print(f"  [VOICE][ERROR] Failed to open audio stream ({type(exc).__name__}: {exc})")
+        traceback.print_exc()
         print(
             "  [WARNING] Microphone unavailable or access denied. "
             "Voice mode disabled. Web remote remains fully functional."
@@ -160,7 +154,7 @@ def _worker(cfg: Config, on_command: Optional[Callable[[str], None]]) -> None:
     if cfg.wake_word:
         print("  [VOICE] Wake-word mode ON — say 'ON' to activate, 'OFF' to deactivate.")
     else:
-        print("  [VOICE] Listening... (say: next, back, first, last, pause)")
+        print("  [VOICE] Listening... (say: next, back)")
 
     try:
         with stream:
@@ -178,14 +172,22 @@ def _worker(cfg: Config, on_command: Optional[Callable[[str], None]]) -> None:
                 audio = np.concatenate(buffer[:_WINDOW_BLOCKS])
                 buffer = buffer[_STEP_BLOCKS:]
 
-                segments, _ = model.transcribe(
-                    audio,
-                    language="en",
-                    beam_size=1,
-                    vad_filter=True,
-                    vad_parameters={"min_silence_duration_ms": 300},
-                )
-                text = _clean(" ".join(seg.text for seg in segments))
+                try:
+                    segments, _ = model.transcribe(
+                        audio,
+                        language="en",
+                        beam_size=1,
+                        vad_filter=True,
+                        vad_parameters={"min_silence_duration_ms": 300},
+                        without_timestamps=True,
+                        condition_on_previous_text=False,
+                    )
+                    text = _clean(" ".join(seg.text for seg in segments))
+                except Exception as exc:
+                    print(f"  [VOICE][ERROR] Transcription failed ({type(exc).__name__}: {exc})")
+                    traceback.print_exc()
+                    continue
+
                 if not text:
                     continue
 
@@ -216,8 +218,14 @@ def _worker(cfg: Config, on_command: Optional[Callable[[str], None]]) -> None:
                     last_wake_time = time.time()
                 # ── End wake-word gate ──────────────────────────────────────
 
-                _dispatch(text, last_command_time, on_command)
-    except Exception:
+                try:
+                    _dispatch(text, last_command_time, on_command)
+                except Exception as exc:
+                    print(f"  [VOICE][ERROR] Command dispatch failed ({type(exc).__name__}: {exc})")
+                    traceback.print_exc()
+    except Exception as exc:
+        print(f"  [VOICE][ERROR] Audio stream terminated ({type(exc).__name__}: {exc})")
+        traceback.print_exc()
         print(
             "  [WARNING] Microphone unavailable or access denied. "
             "Voice mode disabled. Web remote remains fully functional."

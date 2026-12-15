@@ -238,20 +238,21 @@ python main.py
 
 ## 6. The Phone Remote UI
 
-The phone browser shows a full-screen control interface. No installation required — it is a regular web page.
+The phone browser shows a full-screen wireless touchpad and timer interface. No installation required — it is a regular web page served 100% offline (with `static/socket.io.min.js` bundled locally).
 
-### Buttons
+### Controls
 
-| Button | Label | Keyboard Action Sent | What It Does |
-|---|---|---|---|
-| ◀ BACK | BACK | LEFT arrow key | Go to previous slide |
-| NEXT ▶ | NEXT | RIGHT arrow key | Go to next slide |
-| ⏮ FIRST | FIRST | Home key | Jump to the very first slide |
-| LAST ⏭ | LAST | End key | Jump to the very last slide |
-| ▶ OPEN | (not shown by default) | F5 | Start / enter the presentation |
-| ⏹ CLOSE | (not shown by default) | Escape | Exit the presentation |
-
-> BACK and NEXT are the largest buttons, occupying the full bottom half of the screen for easy thumb-tapping.
+| Control | Action / Gesture | What It Does |
+|---|---|---|
+| **Fullscreen (`⛶`)** | Tap in header | Hides browser address bar and toolbar for maximum touchpad space |
+| **Timer (`START` / `RESET`)** | Tap below `MIC` strip | Counts up from `00:00` locally on the phone |
+| **`ESC`** | Tap next to `RESET` | Sends `Escape` key (exit presentation / close overlay) |
+| **Touchpad** | 1-finger drag | Moves laptop cursor smoothly (~60 Hz `requestAnimationFrame` + sub-pixel accumulator) |
+| **Touchpad Tap** | Quick 1-finger tap | Left mouse click |
+| **Touchpad Scroll** | 2-finger vertical drag | Vertical mouse wheel scroll |
+| **`WIN / SUPER`** | Tap below touchpad | Sends Windows / Super key (`KEY_LEFTMETA`) |
+| **`RIGHT CLICK`** | Tap below touchpad | Right mouse click |
+| **`SPEED` slider** | Drag (`0.8x`–`3.0x`) | Adjusts cursor sensitivity (saved in `localStorage`) |
 
 ---
 
@@ -314,24 +315,18 @@ Every command (button, swipe, or voice) triggers visual feedback:
 
 ## 7. Voice Control
 
-SlideCommander listens to your laptop's microphone in a background thread. Audio is captured in 500 ms blocks, buffered into 2-second windows, and transcribed every ~1 second using the faster-whisper engine.
+SlideCommander listens to your laptop's microphone in a background thread. Audio is captured in 500 ms blocks, buffered into 1.5-second windows, and transcribed every ~0.5 seconds using `faster-whisper` (`cpu_threads=4`, `without_timestamps=True`).
 
 Speech recognition runs entirely offline — no audio is ever sent to the internet.
 
 ### Supported Voice Commands
 
-Say any of these words or phrases naturally, at a normal speaking pace. You do not need to pause or speak slowly.
+Voice recognition uses **exact normalized phrase matching** (case-insensitive, trailing punctuation stripped). Multi-word conversational sentences are ignored to prevent false triggers.
 
-| Say This | Alternative Phrases | Action |
+| Whisper Transcript (Exact) | Action | Key Sent |
 |---|---|---|
-| `"next"` | `"forward"` | Go to next slide |
-| `"back"` | `"previous"`, `"prev"` | Go to previous slide |
-| `"start"` | `"first"`, `"beginning"` | Jump to first slide |
-| `"end"` | `"last"`, `"final"` | Jump to last slide |
-| `"pause"` | `"stop"`, `"resume"` | Toggle the presentation timer |
-| `"open"` | `"present"` | Enter presentation mode (F5) |
-| `"close"` | `"exit"`, `"quit"` | Exit presentation mode (Escape) |
-| `"slide 5"` | `"go to slide 5"`, `"goto slide 5"` | Jump directly to slide 5 (any number) |
+| `"next"`, `"thanks"`, `"x"`, `"es"`, `"night"` | `next` | `RIGHT` arrow |
+| `"back"`, `"bye"`, `"wait"`, `"right"` | `back` | `LEFT` arrow |
 
 **Debounce:** Identical voice commands have a 1.5-second cooldown. Saying "next" twice within 1.5 seconds fires only once. Different commands each have their own independent cooldown, so saying "next" immediately followed by "back" works fine.
 
@@ -904,8 +899,10 @@ Make sure Python was installed with "Add to PATH" checked.
 ### Linux (Ubuntu / Debian)
 
 - `sounddevice` requires PortAudio: `sudo apt install portaudio19-dev`
-- `pyautogui` requires a display server. On headless servers (no GUI), SlideCommander cannot send key presses — it is designed for use on a presentation machine with a desktop environment.
-- No special permissions required.
+- **X11 sessions:** `pyautogui` works out of the box with `DISPLAY` set (`python3-tk` recommended).
+- **Wayland sessions (e.g. Debian 13 GNOME Wayland):** `pyautogui` cannot inject global events into native Wayland windows. SlideCommander automatically detects Wayland (`XDG_SESSION_TYPE=wayland` / `WAYLAND_DISPLAY` / unset `DISPLAY`) and uses **`evdev` (`UInput`)** for both keyboard and virtual mouse injection.
+  - Install `evdev` inside `.venv` (`pip install evdev`).
+  - Grant least-privilege `/dev/uinput` access via a dedicated `uinput` group and udev rule (`KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="uinput", MODE="0660", OPTIONS+="static_node=uinput"`), then log out and back in (or run `newgrp uinput`) so SlideCommander runs without `root`.
 
 ---
 

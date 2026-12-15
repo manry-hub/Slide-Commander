@@ -76,23 +76,32 @@ class TestDebounce:
         assert result is False
         callback.assert_not_called()
 
-    def test_keyboard_execute_called_with_correct_action(self):
-        """keyboard.execute() must receive the mapped action, not the raw keyword."""
-        state: dict[str, float] = {}
-
-        with patch("voice.time.time", return_value=0.0), \
-             patch("voice.keyboard.execute") as mock_exec:
-            voice._dispatch("start", state, None)   # "start" maps to "first"
-
-        mock_exec.assert_called_once_with("first")
-
-    @pytest.mark.parametrize("phrase", [
-        "slide 5",
-        "please slide 5",
-        "go to slide 5",    # still matches because it contains "slide 5"
+    @pytest.mark.parametrize("phrase,expected", [
+        ("next", "next"),
+        ("NEXT", "next"),
+        ("next!", "next"),
+        ("  Next?  ", "next"),
+        ("thanks", "next"),
+        ("Thanks!", "next"),
+        ("x", "next"),
+        ("X", "next"),
+        ("es", "next"),
+        ("ES.", "next"),
+        ("night", "next"),
+        ("night.", "next"),
+        ("back", "back"),
+        ("Back.", "back"),
+        ("BACK", "back"),
+        ("back!", "back"),
+        ("bye", "back"),
+        ("Bye.", "back"),
+        ("wait", "back"),
+        ("WAIT!", "back"),
+        ("right", "back"),
+        ("Right?", "back"),
     ])
-    def test_go_to_slide_dispatches_goto_action(self, phrase):
-        """'slide N' is the canonical trigger; any phrase containing 'slide N' dispatches goto:N."""
+    def test_exact_normalized_commands_dispatch(self, phrase, expected):
+        """Exact normalized 'next'/'back' aliases (with case/punctuation) dispatch."""
         callback = MagicMock()
         state: dict[str, float] = {}
 
@@ -101,42 +110,45 @@ class TestDebounce:
             result = voice._dispatch(phrase, state, callback)
 
         assert result is True
-        mock_exec.assert_called_once_with("goto:5")
-        callback.assert_called_once_with("goto:5")
+        mock_exec.assert_called_once_with(expected)
+        callback.assert_called_once_with(expected)
 
-    @pytest.mark.parametrize("phrase,slide", [
-        ("slide 1",  "1"),
-        ("slide 12", "12"),
-        ("slide 100", "100"),
+    @pytest.mark.parametrize("phrase", [
+        "thanks for coming",
+        "wait a moment",
+        "right now",
+        "back to the topic",
+        "good night",
+        "go back",
+        "let's go back",
+        "the next slide",
+        "next topic",
+        "move forward",
+        "forward",
+        "previous",
+        "prev",
+        "start",
+        "first",
+        "last",
+        "pause",
+        "open",
+        "close",
+        "slide 5",
+        "",
+        "   ",
     ])
-    def test_slide_shorthand_various_numbers(self, phrase, slide):
-        """'slide N' must dispatch goto:N for any digit sequence."""
-        state: dict[str, float] = {}
-        with patch("voice.time.time", return_value=0.0), \
-             patch("voice.keyboard.execute") as mock_exec:
-            result = voice._dispatch(phrase, state, None)
-        assert result is True
-        mock_exec.assert_called_once_with(f"goto:{slide}")
-
-    def test_slide_without_number_does_not_dispatch(self):
-        """'slide' alone (no digit) must not dispatch anything."""
-        state: dict[str, float] = {}
-        with patch("voice.keyboard.execute") as mock_exec:
-            result = voice._dispatch("slide", state, None)
-        assert result is False
-        mock_exec.assert_not_called()
-
-    def test_punctuation_in_text_does_not_block_detection(self):
-        """_dispatch receives already-cleaned text, but extra punctuation should not break it."""
+    def test_invalid_or_conversational_phrases_never_trigger_keyboard(self, phrase):
+        """Conversational phrases and removed commands must return False without calling keyboard.execute."""
         callback = MagicMock()
         state: dict[str, float] = {}
 
-        # _clean() is called upstream; test that word-set logic is robust
         with patch("voice.time.time", return_value=0.0), \
-             patch("voice.keyboard.execute"):
-            result = voice._dispatch("next", state, callback)
+             patch("voice.keyboard.execute") as mock_exec:
+            result = voice._dispatch(phrase, state, callback)
 
-        assert result is True
+        assert result is False
+        mock_exec.assert_not_called()
+        callback.assert_not_called()
 
 
 # ── Wake-word regex tests (FR-04-WW) ──────────────────────────────────────────

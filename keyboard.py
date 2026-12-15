@@ -1,19 +1,153 @@
 """
 Keyboard simulation module — Layer 1 of the dependency DAG.
 
-Translates command names into OS key-press events via PyAutoGUI.
+Translates command names into OS key-press events via PyAutoGUI (Windows,
+macOS, Linux X11) or Linux evdev UInput (Wayland / headless X-less Linux).
 This module has no knowledge of networking, voice, or the web layer.
 All slide actions from both server.py and voice.py route through here.
 """
 
 from __future__ import annotations
+
+import atexit
+import os
+import sys
 import threading
+import time
+
 _pyautogui_lock = threading.Lock()
 # Hard cap on Right-arrow presses in edit-mode goto so an out-of-range voice
 # command (e.g. "slide 40" on a 20-slide deck) completes in milliseconds
 # rather than pressing Right dozens of extra times.  Presentations rarely
 # exceed 500 slides, and Right-arrow stops naturally at the last slide anyway.
 _MAX_EDIT_SLIDES = 500
+
+_uinput_device = None
+_mouse_uinput_device = None
+
+
+def _select_backend() -> str:
+    """Return 'uinput' on Linux Wayland/no-DISPLAY, otherwise 'pyautogui'."""
+    override = os.environ.get("SLIDECOMMANDER_KEYBOARD_BACKEND", "").strip().lower()
+    if override in {"uinput", "pyautogui"}:
+        return override
+    if sys.platform.startswith("linux"):
+        session_type = os.environ.get("XDG_SESSION_TYPE", "").strip().lower()
+        if session_type == "wayland" or os.environ.get("WAYLAND_DISPLAY") or not os.environ.get("DISPLAY"):
+            return "uinput"
+    return "pyautogui"
+
+
+def _close_uinput() -> None:
+    global _uinput_device, _mouse_uinput_device
+    for dev in (_uinput_device, _mouse_uinput_device):
+        if dev is not None:
+            try:
+                dev.close()
+            except Exception:
+                pass
+    _uinput_device = None
+    _mouse_uinput_device = None
+
+
+atexit.register(_close_uinput)
+
+
+def _get_uinput():
+    """Lazily create and return a singleton evdev.UInput virtual keyboard."""
+    global _uinput_device
+    if _uinput_device is not None:
+        return _uinput_device
+
+    from evdev import UInput, ecodes
+
+    key_codes = [
+        ecodes.KEY_RIGHT,
+        ecodes.KEY_LEFT,
+        ecodes.KEY_HOME,
+        ecodes.KEY_END,
+        ecodes.KEY_F5,
+        ecodes.KEY_ESC,
+        ecodes.KEY_ENTER,
+        ecodes.KEY_LEFTCTRL,
+        ecodes.KEY_LEFTALT,
+        ecodes.KEY_LEFTMETA,
+        ecodes.KEY_P,
+        ecodes.KEY_0,
+        ecodes.KEY_1,
+        ecodes.KEY_2,
+        ecodes.KEY_3,
+        ecodes.KEY_4,
+        ecodes.KEY_5,
+        ecodes.KEY_6,
+        ecodes.KEY_7,
+        ecodes.KEY_8,
+        ecodes.KEY_9,
+    ]
+    _uinput_device = UInput(
+        events={ecodes.EV_KEY: key_codes},
+        name="SlideCommander Virtual Keyboard",
+    )
+    # Give udev/libinput a brief moment to register the new virtual keyboard
+    time.sleep(0.2)
+    return _uinput_device
+
+
+def _uinput_code_map() -> dict[str, int]:
+    from evdev import ecodes
+
+    return {
+        "right": ecodes.KEY_RIGHT,
+        "left": ecodes.KEY_LEFT,
+        "home": ecodes.KEY_HOME,
+        "end": ecodes.KEY_END,
+        "f5": ecodes.KEY_F5,
+        "escape": ecodes.KEY_ESC,
+        "enter": ecodes.KEY_ENTER,
+        "ctrl": ecodes.KEY_LEFTCTRL,
+        "alt": ecodes.KEY_LEFTALT,
+        "win": ecodes.KEY_LEFTMETA,
+        "p": ecodes.KEY_P,
+        "0": ecodes.KEY_0,
+        "1": ecodes.KEY_1,
+        "2": ecodes.KEY_2,
+        "3": ecodes.KEY_3,
+        "4": ecodes.KEY_4,
+        "5": ecodes.KEY_5,
+        "6": ecodes.KEY_6,
+        "7": ecodes.KEY_7,
+        "8": ecodes.KEY_8,
+        "9": ecodes.KEY_9,
+    }
+
+
+def _uinput_press(key_name: str) -> None:
+    """Emit a single key press + release via Linux /dev/uinput."""
+    from evdev import ecodes
+
+    code = _uinput_code_map()[key_name]
+    ui = _get_uinput()
+    ui.write(ecodes.EV_KEY, code, 1)
+    ui.syn()
+    time.sleep(0.01)
+    ui.write(ecodes.EV_KEY, code, 0)
+    ui.syn()
+
+
+def _uinput_hotkey(*key_names: str) -> None:
+    """Emit a modifier+key chord (e.g. ctrl+f5, ctrl+alt+p) via Linux /dev/uinput."""
+    from evdev import ecodes
+
+    codes = [_uinput_code_map()[k] for k in key_names]
+    ui = _get_uinput()
+    for code in codes:
+        ui.write(ecodes.EV_KEY, code, 1)
+        ui.syn()
+        time.sleep(0.01)
+    for code in reversed(codes):
+        ui.write(ecodes.EV_KEY, code, 0)
+        ui.syn()
+        time.sleep(0.01)
 
 
 def _is_presentation_mode() -> bool:
@@ -36,29 +170,136 @@ def _is_presentation_mode() -> bool:
         return False
 
 
-# Command → (key, modifier) mapping.  Modifier is None when not needed.
-_KEY_MAP: dict[str, tuple[str, str | None]] = {
-    "next":  ("right",  None),
-    "back":  ("left",   None),
-    "first": ("home",   None),
-    "last":  ("end",    None),
-    "pause": ("",       None),   # pause is a timer toggle — no key sent to OS
-    "open":  ("f5",     None),   # enter slide-show mode (F5 = start presentation)
-    "close": ("escape", None),   # exit slide-show mode
+# Command → key sequence mapping.  Empty tuple means no OS key sent.
+_KEY_MAP: dict[str, tuple[str, ...]] = {
+    "next":         ("right",),
+    "back":         ("left",),
+    "first":        ("home",),
+    "last":         ("end",),
+    "pause":        (),                     # pause is a timer toggle — no key sent to OS
+    "open":         ("f5",),                # LibreOffice Impress / PowerPoint
+    "open_ctrl_f5": ("ctrl", "f5"),         # Google Slides / OnlyOffice
+    "open_canva":   ("ctrl", "alt", "p"),   # Canva
+    "close":        ("escape",),            # exit slide-show mode
+    "super":        ("win",),               # Windows / Super key
 }
+
+
+def _get_mouse_uinput():
+    """Lazily create and return a singleton evdev.UInput virtual mouse."""
+    global _mouse_uinput_device
+    if _mouse_uinput_device is not None:
+        return _mouse_uinput_device
+
+    from evdev import UInput, ecodes
+
+    _mouse_uinput_device = UInput(
+        events={
+            ecodes.EV_REL: [ecodes.REL_X, ecodes.REL_Y, ecodes.REL_WHEEL],
+            ecodes.EV_KEY: [ecodes.BTN_LEFT, ecodes.BTN_RIGHT],
+        },
+        name="SlideCommander Virtual Mouse",
+    )
+    time.sleep(0.2)
+    return _mouse_uinput_device
+
+
+def warmup() -> None:
+    """Pre-initialize UInput virtual devices at startup to avoid first-use delay."""
+    if _select_backend() != "uinput":
+        return
+    try:
+        with _pyautogui_lock:
+            _get_uinput()
+            _get_mouse_uinput()
+    except Exception as exc:
+        print(f"  [KEYBOARD][WARN] UInput warmup skipped ({type(exc).__name__}: {exc})")
+
+
+def move_mouse(dx: int, dy: int) -> None:
+    """Move the OS cursor relatively by (*dx*, *dy*) pixels."""
+    if dx == 0 and dy == 0:
+        return
+    backend = _select_backend()
+    if backend == "uinput":
+        from evdev import ecodes
+
+        with _pyautogui_lock:
+            ui = _get_mouse_uinput()
+            if dx:
+                ui.write(ecodes.EV_REL, ecodes.REL_X, int(dx))
+            if dy:
+                ui.write(ecodes.EV_REL, ecodes.REL_Y, int(dy))
+            ui.syn()
+        return
+
+    import pyautogui
+    pyautogui.FAILSAFE = False
+    pyautogui.moveRel(int(dx), int(dy), _pause=False)
+
+
+def click_mouse(button: str = "left") -> None:
+    """Click the specified mouse *button* ('left' or 'right')."""
+    if button not in ("left", "right"):
+        raise ValueError(f"Unsupported mouse button {button!r}. Expected 'left' or 'right'.")
+
+    backend = _select_backend()
+    if backend == "uinput":
+        from evdev import ecodes
+
+        code = ecodes.BTN_LEFT if button == "left" else ecodes.BTN_RIGHT
+        with _pyautogui_lock:
+            ui = _get_mouse_uinput()
+            ui.write(ecodes.EV_KEY, code, 1)
+            ui.syn()
+            time.sleep(0.01)
+            ui.write(ecodes.EV_KEY, code, 0)
+            ui.syn()
+        return
+
+    import pyautogui
+    pyautogui.FAILSAFE = False
+    pyautogui.click(button=button, _pause=False)
+
+
+def scroll_mouse(dy: int) -> None:
+    """Scroll vertically by *dy* wheel ticks (positive = up, negative = down)."""
+    if dy == 0:
+        return
+    backend = _select_backend()
+    if backend == "uinput":
+        from evdev import ecodes
+
+        with _pyautogui_lock:
+            ui = _get_mouse_uinput()
+            ui.write(ecodes.EV_REL, ecodes.REL_WHEEL, int(dy))
+            ui.syn()
+        return
+
+    import pyautogui
+    pyautogui.FAILSAFE = False
+    pyautogui.scroll(int(dy), _pause=False)
 
 
 def execute(action: str) -> None:
     """Press the OS key corresponding to *action*. Raises ValueError for unknown actions."""
+    backend = _select_backend()
 
     if isinstance(action, str) and action.startswith("goto:"):
         _, slide_number = action.split(":", 1)
         if not slide_number.isdigit():
             raise ValueError(f"Invalid goto action {action!r}. Expected numeric slide number.")
 
-        import pyautogui
-        import time
         slide_num = int(slide_number)
+        if backend == "uinput":
+            with _pyautogui_lock:
+                _uinput_press("home")
+                time.sleep(0.05)
+                for _ in range(min(slide_num - 1, _MAX_EDIT_SLIDES)):
+                    _uinput_press("right")
+            return
+
+        import pyautogui
         pyautogui.PAUSE = 0         # disable pyautogui's default 0.1 s per-call pause
         pyautogui.FAILSAFE = False
         with _pyautogui_lock:
@@ -82,14 +323,22 @@ def execute(action: str) -> None:
     if action not in _KEY_MAP:
         raise ValueError(f"Unknown action {action!r}. Allowed: {', '.join(sorted(_KEY_MAP))}.")
 
-    key, modifier = _KEY_MAP[action]
+    keys = _KEY_MAP[action]
 
-    if not key:
+    if not keys:
         return  # pause has no OS key — handled by the UI timer
+
+    if backend == "uinput":
+        with _pyautogui_lock:
+            if len(keys) == 1:
+                _uinput_press(keys[0])
+            else:
+                _uinput_hotkey(*keys)
+        return
 
     import pyautogui
     pyautogui.FAILSAFE = False
-    if modifier:
-        pyautogui.hotkey(modifier, key)
+    if len(keys) == 1:
+        pyautogui.press(keys[0])
     else:
-        pyautogui.press(key)
+        pyautogui.hotkey(*keys)
