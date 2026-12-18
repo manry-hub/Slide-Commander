@@ -26,7 +26,7 @@ socketio = SocketIO(app, cors_allowed_origins="*", async_mode="threading")
 
 ALLOWED_ACTIONS: frozenset[str] = frozenset({
     "next", "back", "first", "last", "pause",
-    "open", "open_ctrl_f5", "open_canva", "close", "super",
+    "open", "open_ctrl_f5", "open_canva", "close", "super", "alt_tab",
 })
 
 # Module-level config set by start_server() before socketio.run()
@@ -161,6 +161,22 @@ def handle_mouse_scroll(data: dict):
         return
     if dy:
         keyboard.scroll_mouse(dy)
+
+
+@socketio.on("type_text")
+def handle_type_text(data: dict):
+    """Type characters sent from the phone's virtual keyboard."""
+    text = data.get("text", "")
+    if isinstance(text, str) and 0 < len(text) <= 200:
+        keyboard.type_text(text)
+
+
+@socketio.on("key_press")
+def handle_key_press(data: dict):
+    """Press a special key (backspace, enter, tab, etc.) from phone keyboard."""
+    key = data.get("key", "")
+    if key in ("backspace", "enter", "tab", "escape", "space", "up", "down", "left", "right"):
+        keyboard.press_key(key)
 
 
 # ── Public API ────────────────────────────────────────────────────────────────

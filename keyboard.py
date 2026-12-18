@@ -53,6 +53,66 @@ def _close_uinput() -> None:
 atexit.register(_close_uinput)
 
 
+def _uinput_code_map() -> dict[str, int]:
+    from evdev import ecodes
+
+    m: dict[str, int] = {
+        "right": ecodes.KEY_RIGHT,
+        "left": ecodes.KEY_LEFT,
+        "up": ecodes.KEY_UP,
+        "down": ecodes.KEY_DOWN,
+        "home": ecodes.KEY_HOME,
+        "end": ecodes.KEY_END,
+        "f5": ecodes.KEY_F5,
+        "escape": ecodes.KEY_ESC,
+        "enter": ecodes.KEY_ENTER,
+        "backspace": ecodes.KEY_BACKSPACE,
+        "tab": ecodes.KEY_TAB,
+        "space": ecodes.KEY_SPACE,
+        "ctrl": ecodes.KEY_LEFTCTRL,
+        "alt": ecodes.KEY_LEFTALT,
+        "shift": ecodes.KEY_LEFTSHIFT,
+        "win": ecodes.KEY_LEFTMETA,
+    }
+    for ch in "abcdefghijklmnopqrstuvwxyz":
+        m[ch] = getattr(ecodes, f"KEY_{ch.upper()}")
+    for d in "0123456789":
+        m[d] = getattr(ecodes, f"KEY_{d}")
+    return m
+
+
+def _uinput_char_map() -> dict[str, tuple[int, bool]]:
+    """Map printable US-ASCII characters to (evdev_keycode, needs_shift)."""
+    from evdev import ecodes
+
+    cmap: dict[str, tuple[int, bool]] = {
+        " ": (ecodes.KEY_SPACE, False),
+        "\n": (ecodes.KEY_ENTER, False),
+        "\t": (ecodes.KEY_TAB, False),
+        "-": (ecodes.KEY_MINUS, False), "_": (ecodes.KEY_MINUS, True),
+        "=": (ecodes.KEY_EQUAL, False), "+": (ecodes.KEY_EQUAL, True),
+        "[": (ecodes.KEY_LEFTBRACE, False), "{": (ecodes.KEY_LEFTBRACE, True),
+        "]": (ecodes.KEY_RIGHTBRACE, False), "}": (ecodes.KEY_RIGHTBRACE, True),
+        "\\": (ecodes.KEY_BACKSLASH, False), "|": (ecodes.KEY_BACKSLASH, True),
+        ";": (ecodes.KEY_SEMICOLON, False), ":": (ecodes.KEY_SEMICOLON, True),
+        "'": (ecodes.KEY_APOSTROPHE, False), '"': (ecodes.KEY_APOSTROPHE, True),
+        "`": (ecodes.KEY_GRAVE, False), "~": (ecodes.KEY_GRAVE, True),
+        ",": (ecodes.KEY_COMMA, False), "<": (ecodes.KEY_COMMA, True),
+        ".": (ecodes.KEY_DOT, False), ">": (ecodes.KEY_DOT, True),
+        "/": (ecodes.KEY_SLASH, False), "?": (ecodes.KEY_SLASH, True),
+    }
+    shifted_digits = ")!@#$%^&*("
+    for i, sym in enumerate(shifted_digits):
+        kc = getattr(ecodes, f"KEY_{i}")
+        cmap[str(i)] = (kc, False)
+        cmap[sym] = (kc, True)
+    for ch in "abcdefghijklmnopqrstuvwxyz":
+        kc = getattr(ecodes, f"KEY_{ch.upper()}")
+        cmap[ch] = (kc, False)
+        cmap[ch.upper()] = (kc, True)
+    return cmap
+
+
 def _get_uinput():
     """Lazily create and return a singleton evdev.UInput virtual keyboard."""
     global _uinput_device
@@ -61,64 +121,14 @@ def _get_uinput():
 
     from evdev import UInput, ecodes
 
-    key_codes = [
-        ecodes.KEY_RIGHT,
-        ecodes.KEY_LEFT,
-        ecodes.KEY_HOME,
-        ecodes.KEY_END,
-        ecodes.KEY_F5,
-        ecodes.KEY_ESC,
-        ecodes.KEY_ENTER,
-        ecodes.KEY_LEFTCTRL,
-        ecodes.KEY_LEFTALT,
-        ecodes.KEY_LEFTMETA,
-        ecodes.KEY_P,
-        ecodes.KEY_0,
-        ecodes.KEY_1,
-        ecodes.KEY_2,
-        ecodes.KEY_3,
-        ecodes.KEY_4,
-        ecodes.KEY_5,
-        ecodes.KEY_6,
-        ecodes.KEY_7,
-        ecodes.KEY_8,
-        ecodes.KEY_9,
-    ]
+    all_codes = set(_uinput_code_map().values()) | {kc for kc, _ in _uinput_char_map().values()}
     _uinput_device = UInput(
-        events={ecodes.EV_KEY: key_codes},
+        events={ecodes.EV_KEY: sorted(all_codes)},
         name="SlideCommander Virtual Keyboard",
     )
     # Give udev/libinput a brief moment to register the new virtual keyboard
     time.sleep(0.2)
     return _uinput_device
-
-
-def _uinput_code_map() -> dict[str, int]:
-    from evdev import ecodes
-
-    return {
-        "right": ecodes.KEY_RIGHT,
-        "left": ecodes.KEY_LEFT,
-        "home": ecodes.KEY_HOME,
-        "end": ecodes.KEY_END,
-        "f5": ecodes.KEY_F5,
-        "escape": ecodes.KEY_ESC,
-        "enter": ecodes.KEY_ENTER,
-        "ctrl": ecodes.KEY_LEFTCTRL,
-        "alt": ecodes.KEY_LEFTALT,
-        "win": ecodes.KEY_LEFTMETA,
-        "p": ecodes.KEY_P,
-        "0": ecodes.KEY_0,
-        "1": ecodes.KEY_1,
-        "2": ecodes.KEY_2,
-        "3": ecodes.KEY_3,
-        "4": ecodes.KEY_4,
-        "5": ecodes.KEY_5,
-        "6": ecodes.KEY_6,
-        "7": ecodes.KEY_7,
-        "8": ecodes.KEY_8,
-        "9": ecodes.KEY_9,
-    }
 
 
 def _uinput_press(key_name: str) -> None:
@@ -182,6 +192,7 @@ _KEY_MAP: dict[str, tuple[str, ...]] = {
     "open_canva":   ("ctrl", "alt", "p"),   # Canva
     "close":        ("escape",),            # exit slide-show mode
     "super":        ("win",),               # Windows / Super key
+    "alt_tab":      ("alt", "tab"),         # switch active window
 }
 
 
@@ -279,6 +290,57 @@ def scroll_mouse(dy: int) -> None:
     import pyautogui
     pyautogui.FAILSAFE = False
     pyautogui.scroll(int(dy), _pause=False)
+
+
+def type_text(text: str) -> None:
+    """Type *text* into the focused window."""
+    if not text:
+        return
+    backend = _select_backend()
+    if backend == "uinput":
+        from evdev import ecodes
+
+        cmap = _uinput_char_map()
+        with _pyautogui_lock:
+            ui = _get_uinput()
+            for ch in text:
+                entry = cmap.get(ch)
+                if entry is None:
+                    continue
+                kc, shifted = entry
+                if shifted:
+                    ui.write(ecodes.EV_KEY, ecodes.KEY_LEFTSHIFT, 1)
+                    ui.syn()
+                ui.write(ecodes.EV_KEY, kc, 1)
+                ui.syn()
+                time.sleep(0.005)
+                ui.write(ecodes.EV_KEY, kc, 0)
+                ui.syn()
+                if shifted:
+                    ui.write(ecodes.EV_KEY, ecodes.KEY_LEFTSHIFT, 0)
+                    ui.syn()
+                time.sleep(0.005)
+        return
+
+    import pyautogui
+    pyautogui.FAILSAFE = False
+    pyautogui.write(text, interval=0.0, _pause=False)
+
+
+def press_key(key_name: str) -> None:
+    """Press a single named key (e.g. 'backspace', 'enter', 'tab', 'escape')."""
+    allowed = {"backspace", "enter", "tab", "escape", "space", "up", "down", "left", "right"}
+    if key_name not in allowed:
+        raise ValueError(f"Unsupported key {key_name!r}")
+    backend = _select_backend()
+    if backend == "uinput":
+        with _pyautogui_lock:
+            _uinput_press(key_name)
+        return
+
+    import pyautogui
+    pyautogui.FAILSAFE = False
+    pyautogui.press(key_name, _pause=False)
 
 
 def execute(action: str) -> None:
