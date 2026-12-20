@@ -1043,6 +1043,7 @@ document.querySelectorAll('.key-btn').forEach(btn => {
     document.body.style.height = '';
     $input.value = '';
     lastVal = '';
+    composing = false;
     $input.blur();
   }
 
@@ -1077,9 +1078,8 @@ document.querySelectorAll('.key-btn').forEach(btn => {
     socket.emit('key_press', { key: 'backspace' });
   }
   function doEnter() {
-    $input.value = '';
-    lastVal = '';
     socket.emit('key_press', { key: 'enter' });
+    closeKbd();
   }
 
   $bksp.addEventListener('touchend', e => { e.preventDefault(); doBackspace(); });
