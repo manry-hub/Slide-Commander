@@ -273,6 +273,14 @@ def click_mouse(button: str = "left") -> None:
     pyautogui.click(button=button, _pause=False)
 
 
+_WIN_WHEEL_DELTA = 120
+
+
+def _pyautogui_scroll_amount(dy: int) -> int:
+    """Convert wheel ticks to PyAutoGUI scroll units (120 per notch on Windows)."""
+    return int(dy) * _WIN_WHEEL_DELTA if sys.platform == "win32" else int(dy)
+
+
 def scroll_mouse(dy: int) -> None:
     """Scroll vertically by *dy* wheel ticks (positive = up, negative = down)."""
     if dy == 0:
@@ -289,7 +297,41 @@ def scroll_mouse(dy: int) -> None:
 
     import pyautogui
     pyautogui.FAILSAFE = False
-    pyautogui.scroll(int(dy), _pause=False)
+    pyautogui.scroll(_pyautogui_scroll_amount(dy), _pause=False)
+
+
+def zoom_mouse(dy: int) -> None:
+    """Zoom by holding Ctrl while scrolling *dy* wheel ticks (positive = zoom in)."""
+    if dy == 0:
+        return
+    backend = _select_backend()
+    if backend == "uinput":
+        from evdev import ecodes
+
+        with _pyautogui_lock:
+            kb = _get_uinput()
+            mouse = _get_mouse_uinput()
+            kb.write(ecodes.EV_KEY, ecodes.KEY_LEFTCTRL, 1)
+            kb.syn()
+            try:
+                time.sleep(0.01)
+                mouse.write(ecodes.EV_REL, ecodes.REL_WHEEL, int(dy))
+                mouse.syn()
+                time.sleep(0.01)
+            finally:
+                kb.write(ecodes.EV_KEY, ecodes.KEY_LEFTCTRL, 0)
+                kb.syn()
+        return
+
+    import pyautogui
+    pyautogui.FAILSAFE = False
+    amount = _pyautogui_scroll_amount(dy)
+    with _pyautogui_lock:
+        pyautogui.keyDown("ctrl", _pause=False)
+        try:
+            pyautogui.scroll(amount, _pause=False)
+        finally:
+            pyautogui.keyUp("ctrl", _pause=False)
 
 
 def type_text(text: str) -> None:

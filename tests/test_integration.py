@@ -85,6 +85,24 @@ class TestWebSocketIntegration:
         dispatched = set(c.args[0] for c in mock_cb.call_args_list)
         assert dispatched == set(all_actions)
 
+    def test_it05b_mouse_zoom_delegates_and_clamps(self):
+        """IT-05b: handle_mouse_zoom clamps dy to [-10, 10] and calls keyboard.zoom_mouse."""
+        with patch.object(keyboard, "zoom_mouse") as mock_zoom:
+            server.handle_mouse_zoom({"dy": 2})
+            mock_zoom.assert_called_once_with(2)
+            mock_zoom.reset_mock()
+
+            server.handle_mouse_zoom({"dy": 50})
+            mock_zoom.assert_called_once_with(10)
+            mock_zoom.reset_mock()
+
+            server.handle_mouse_zoom({"dy": -50})
+            mock_zoom.assert_called_once_with(-10)
+            mock_zoom.reset_mock()
+
+            server.handle_mouse_zoom({"dy": 0})
+            mock_zoom.assert_not_called()
+
 
 # ── Pipeline B: voice._dispatch → keyboard.execute → pyautogui ───────────────
 

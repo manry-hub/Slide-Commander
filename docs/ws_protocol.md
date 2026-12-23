@@ -22,6 +22,7 @@ of the application:
 | 5 | `mouse_move` | Client → Server | Relative cursor movement `{ dx, dy }` from touchpad (no `ack`) |
 | 6 | `mouse_click` | Client → Server | Mouse click `{ button: "left" \| "right" }` from touchpad (no `ack`) |
 | 7 | `mouse_scroll` | Client → Server | Vertical wheel scroll `{ dy }` from 2-finger gesture (no `ack`) |
+| 8 | `mouse_zoom` | Client → Server | `Ctrl`+wheel zoom `{ dy }` from 2-finger pinch gesture (no `ack`) |
 
 All timestamps are **Unix epoch milliseconds** (integer). All string fields are
 lowercase unless noted otherwise. Unknown fields in any payload MUST be silently

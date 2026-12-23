@@ -163,6 +163,17 @@ def handle_mouse_scroll(data: dict):
         keyboard.scroll_mouse(dy)
 
 
+@socketio.on("mouse_zoom")
+def handle_mouse_zoom(data: dict):
+    """Ctrl+wheel zoom from two-finger pinch gesture on phone touchpad."""
+    try:
+        dy = max(-10, min(10, int(round(float(data.get("dy", 0))))))
+    except (TypeError, ValueError):
+        return
+    if dy:
+        keyboard.zoom_mouse(dy)
+
+
 @socketio.on("type_text")
 def handle_type_text(data: dict):
     """Type characters sent from the phone's virtual keyboard."""

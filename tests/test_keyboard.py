@@ -178,3 +178,59 @@ class TestExecuteInvalid:
             for allowed in ("next", "back", "first", "last", "pause"):
                 assert allowed in msg
 
+
+# ── UT-03: scroll and zoom mouse helpers ──────────────────────────────────────
+
+class TestMouseScrollAndZoom:
+    def test_scroll_mouse_scales_on_windows(self):
+        with patch.object(keyboard.sys, "platform", "win32"), \
+             patch("keyboard._select_backend", return_value="pyautogui"), \
+             patch("pyautogui.scroll") as ms:
+            keyboard.scroll_mouse(2)
+            ms.assert_called_once_with(240, _pause=False)
+
+    def test_scroll_mouse_unscaled_on_non_windows(self):
+        with patch.object(keyboard.sys, "platform", "linux"), \
+             patch("keyboard._select_backend", return_value="pyautogui"), \
+             patch("pyautogui.scroll") as ms:
+            keyboard.scroll_mouse(-2)
+            ms.assert_called_once_with(-2, _pause=False)
+
+    def test_scroll_mouse_zero_is_noop(self):
+        with patch("keyboard._select_backend", return_value="pyautogui"), \
+             patch("pyautogui.scroll") as ms:
+            keyboard.scroll_mouse(0)
+            ms.assert_not_called()
+
+    def test_zoom_mouse_holds_ctrl_and_scrolls_windows(self):
+        with patch.object(keyboard.sys, "platform", "win32"), \
+             patch("keyboard._select_backend", return_value="pyautogui"), \
+             patch("pyautogui.keyDown") as mkd, \
+             patch("pyautogui.scroll") as ms, \
+             patch("pyautogui.keyUp") as mku:
+            keyboard.zoom_mouse(1)
+            mkd.assert_called_once_with("ctrl", _pause=False)
+            ms.assert_called_once_with(120, _pause=False)
+            mku.assert_called_once_with("ctrl", _pause=False)
+
+    def test_zoom_mouse_releases_ctrl_on_error(self):
+        with patch.object(keyboard.sys, "platform", "win32"), \
+             patch("keyboard._select_backend", return_value="pyautogui"), \
+             patch("pyautogui.keyDown") as mkd, \
+             patch("pyautogui.scroll", side_effect=RuntimeError("boom")), \
+             patch("pyautogui.keyUp") as mku:
+            with pytest.raises(RuntimeError, match="boom"):
+                keyboard.zoom_mouse(1)
+            mkd.assert_called_once_with("ctrl", _pause=False)
+            mku.assert_called_once_with("ctrl", _pause=False)
+
+    def test_zoom_mouse_zero_is_noop(self):
+        with patch("keyboard._select_backend", return_value="pyautogui"), \
+             patch("pyautogui.keyDown") as mkd, \
+             patch("pyautogui.scroll") as ms, \
+             patch("pyautogui.keyUp") as mku:
+            keyboard.zoom_mouse(0)
+            mkd.assert_not_called()
+            ms.assert_not_called()
+            mku.assert_not_called()
+
