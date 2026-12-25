@@ -1,0 +1,7 @@
+{
+  "uuid": "slidecommander-laser@slidecommander",
+  "name": "SlideCommander Laser Pointer",
+  "description": "On-demand transparent click-through laser pointer overlay controlled by SlideCommander over D-Bus. Idle (0% CPU) when laser is OFF.",
+  "shell-version": ["45", "46", "47", "48"],
+  "version": 1
+}

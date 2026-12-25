@@ -10,10 +10,18 @@ Uses only Python stdlib (`tkinter` + `ctypes` on Windows) — zero extra deps.
 from __future__ import annotations
 
 import atexit
+import shutil
+import subprocess
 import sys
 import threading
 import time
 from typing import Optional
+
+_GNOME_DBUS_DEST = "org.gnome.Shell"
+_GNOME_DBUS_PATH = "/org/slidecommander/Laser"
+_GNOME_DBUS_IFACE = "org.slidecommander.Laser"
+_GNOME_EXT_UUID = "slidecommander-laser@slidecommander"
+_gnome_warned = False
 
 _BG_KEY = "#010101"
 _POLL_MS = 16             # ~60 Hz
@@ -275,8 +283,54 @@ def _overlay_worker() -> None:
         pass
 
 
+def _gnome_laser_call(method: str, arg: Optional[str] = None) -> Optional[bool]:
+    """Call the SlideCommander GNOME Shell extension over session D-Bus via gdbus."""
+    global _gnome_warned
+    gdbus = shutil.which("gdbus")
+    if not gdbus:
+        if not _gnome_warned:
+            _gnome_warned = True
+            print("  [LASER][WARN] 'gdbus' not found; laser overlay unavailable on Linux.")
+        return None
+
+    cmd = [
+        gdbus, "call", "--session",
+        "--dest", _GNOME_DBUS_DEST,
+        "--object-path", _GNOME_DBUS_PATH,
+        "--method", f"{_GNOME_DBUS_IFACE}.{method}",
+    ]
+    if arg is not None:
+        cmd.append(arg)
+
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=2.0)
+    except Exception as exc:
+        if not _gnome_warned:
+            _gnome_warned = True
+            print(f"  [LASER][WARN] D-Bus call failed ({type(exc).__name__}: {exc})")
+        return None
+
+    if res.returncode != 0:
+        if not _gnome_warned:
+            _gnome_warned = True
+            print(
+                f"  [LASER][WARN] GNOME extension '{_GNOME_EXT_UUID}' is not active. "
+                "Run ./install_debian_shortcuts.sh and log out/in once, then enable it."
+            )
+        return None
+
+    out = res.stdout.strip().lower()
+    if "true" in out:
+        return True
+    if "false" in out:
+        return False
+    return None
+
+
 def _ensure_thread() -> bool:
-    global _thread
+    global _thread, _available
+    if sys.platform != "win32":
+        return False
     with _lock:
         if _thread is not None and _thread.is_alive():
             return _available
@@ -299,6 +353,13 @@ def set_enabled(enabled: bool) -> bool:
     """Enable or disable the laser pointer overlay and return the resulting state."""
     global _enabled
     target = bool(enabled)
+    if sys.platform == "linux":
+        result = _gnome_laser_call("SetEnabled", "true" if target else "false")
+        if result is None:
+            _enabled = False
+            return False
+        _enabled = result
+        return _enabled
     if target and not _ensure_thread():
         _enabled = False
         return False
@@ -314,7 +375,10 @@ def toggle() -> bool:
 def stop() -> None:
     """Hide and terminate the overlay thread cleanly."""
     global _enabled
+    was_enabled = _enabled
     _enabled = False
+    if sys.platform == "linux" and was_enabled:
+        _gnome_laser_call("SetEnabled", "false")
     _stop_event.set()
 
 
