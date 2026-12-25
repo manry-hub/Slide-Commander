@@ -19,39 +19,14 @@ if [[ ! -x "$VENV_PY" ]]; then
     exit 1
 fi
 
-PASS_ARGS=()
-
-if [[ $# -eq 0 ]]; then
-    echo
-    echo "=================================="
-    echo "  SlideCommander Launcher"
-    echo "=================================="
-    echo "  [1] Voice + Phone Remote (default)"
-    echo "  [2] Phone Remote Only (--no-voice)"
-    echo "  [3] Wake-Word Mode (--wake-word)"
-    echo "=================================="
-    read -r -p "Select mode [1-3]: " CHOICE
-    case "$CHOICE" in
-        2) PASS_ARGS+=("--no-voice") ;;
-        3) PASS_ARGS+=("--wake-word") ;;
-        *) ;;
-    esac
-else
-    for arg in "$@"; do
-        if [[ "${arg,,}" != "--voice" ]]; then
-            PASS_ARGS+=("$arg")
-        fi
-    done
-fi
-
 # Run with 'sg uinput' if /dev/uinput isn't writable yet in this session
 # but the user is already a member of the 'uinput' group.
 if [[ -e /dev/uinput && ! -w /dev/uinput ]] && getent group uinput 2>/dev/null | grep -qw "$USER"; then
-    CMD=$(printf '%q ' "$VENV_PY" "$SCRIPT_DIR/main.py" "${PASS_ARGS[@]}")
+    CMD=$(printf '%q ' "$VENV_PY" "$SCRIPT_DIR/main.py" "$@")
     sg uinput -c "$CMD"
     EXIT_CODE=$?
 else
-    "$VENV_PY" "$SCRIPT_DIR/main.py" "${PASS_ARGS[@]}"
+    "$VENV_PY" "$SCRIPT_DIR/main.py" "$@"
     EXIT_CODE=$?
 fi
 

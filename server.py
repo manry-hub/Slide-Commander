@@ -2,8 +2,7 @@
 Flask + Flask-SocketIO server module — Layer 2 of the dependency DAG.
 
 Serves static/index.html and handles WebSocket events from the phone
-browser. Routes validated commands to keyboard.execute(). Does NOT
-import voice.py (avoids circular dependency).
+browser. Routes validated commands to keyboard.execute().
 
 WebSocket protocol: docs/ws_protocol.md
 """
@@ -31,7 +30,7 @@ ALLOWED_ACTIONS: frozenset[str] = frozenset({
 
 # Module-level config set by start_server() before socketio.run()
 _config: Optional[Config] = None
-# Callback injected by main.py — called after a voice command fires
+# Callback injected by main.py — executes the requested OS keyboard action
 _keyboard_callback: Optional[Callable[[str], None]] = None
 # Best-effort slide counter — updated on every navigation command.
 # Exposed in every ack payload so the phone UI can display the current slide.
@@ -191,19 +190,6 @@ def handle_key_press(data: dict):
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
-
-def broadcast_voice_event(action: str) -> None:
-    """
-    Broadcast a voice-triggered ack to ALL connected clients.
-    Called via callback from main.py after voice.py detects a keyword.
-    """
-    payload: dict = {"action": action, "source": "voice", "ts": _now_ms()}
-    slide = _update_slide_counter(action)
-    if slide is not None:
-        payload["slide"] = slide
-    socketio.emit("ack", payload)
-    print(f"  [VOICE] broadcast {action}")
-
 
 def start_server(cfg: Config, keyboard_callback: Optional[Callable[[str], None]] = None) -> None:
     """

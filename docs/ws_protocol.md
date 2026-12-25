@@ -15,7 +15,7 @@ of the application:
 
 | # | Event | Direction | Purpose |
 |---|---|---|---|
-| 1 | `command` | Client → Server | Send a slide navigation, `super`, `close`, or pause action |
+| 1 | `command` | Client → Server | Send a slide navigation, `super`, `alt_tab`, `close`, or pause action |
 | 2 | `ack` | Server → Client | Confirm a command was received and executed |
 | 3 | `error` | Server → Client | Report a failure (unknown command, bad PIN, etc.) |
 | 4 | `auth` | Client → Server | Submit a PIN when the server runs in `--pin` mode |
@@ -32,16 +32,15 @@ ignored by both sides to allow forward compatibility.
 
 ## 1. `command` — Client → Server
 
-Sent by the phone browser each time the user taps a button or a voice command fires
-on the host machine and needs to be echoed to connected clients.
+Sent by the phone browser each time the user taps a button.
 
 ### Field Definitions
 
 | Field | Type | Required | Allowed Values | Description |
 |---|---|---|---|---|
-| `action` | string | **Required** | `"next"` `"back"` `"first"` `"last"` `"pause"` `"open"` `"open_ctrl_f5"` `"open_canva"` `"close"` `"super"` | The command action to perform. Any other value MUST be rejected with an `error` response. |
-| `source` | string | Optional | `"button"` `"voice"` | Origin of the command. Used by the server to annotate the `ack` and update the voice indicator on other connected clients. Defaults to `"button"` if omitted. |
-| `ts` | integer | Optional | Unix ms | Client-side timestamp at the moment of the tap/detection. Used for latency logging only; not acted upon by the server. |
+| `action` | string | **Required** | `"next"` `"back"` `"first"` `"last"` `"pause"` `"open"` `"open_ctrl_f5"` `"open_canva"` `"close"` `"super"` `"alt_tab"` | The command action to perform. Any other value MUST be rejected with an `error` response. |
+| `source` | string | Optional | `"button"` | Origin of the command. Defaults to `"button"` if omitted. |
+| `ts` | integer | Optional | Unix ms | Client-side timestamp at the moment of the tap. Used for latency logging only; not acted upon by the server. |
 
 ### Allowed `action` Values
 
@@ -71,7 +70,7 @@ on the host machine and needs to be echoed to connected clients.
 ```json
 {
   "action": "back",
-  "source": "voice"
+  "source": "button"
 }
 ```
 
@@ -235,13 +234,14 @@ Phone Browser                         Python Server
       │                                     │
 ```
 
-### Flow B: Voice command (server-side origin)
+### Flow B: Two-finger scroll / pinch zoom (low-latency, no ack)
 
 ```
-Microphone → voice.py → keyboard.py
-                  │
-                  └──► server.py broadcasts to all clients:
-                            ack {"action":"next", "source":"voice", ...}
+Phone Browser                         Python Server
+      │                                     │
+      │──── mouse_scroll {"dy": -2} ───────►│  keyboard.scroll_mouse(-2)
+      │──── mouse_zoom   {"dy":  1} ───────►│  keyboard.zoom_mouse(1)
+      │                                     │
 ```
 
 ### Flow C: PIN authentication flow

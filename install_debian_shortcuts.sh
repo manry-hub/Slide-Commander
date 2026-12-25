@@ -16,17 +16,14 @@ mkdir -p "$APPS_DIR"
 
 write_desktop() {
     local target="$1"
-    local name="$2"
-    local args="$3"
-    local comment="$4"
 
     cat > "$target" <<EOF
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=$name
-Comment=$comment
-Exec="$LAUNCHER" $args
+Name=SlideCommander
+Comment=Start SlideCommander phone remote and touchpad
+Exec="$LAUNCHER"
 Path=$REPO_DIR
 Icon=input-touchpad
 Terminal=true
@@ -36,18 +33,10 @@ EOF
     echo "Created shortcut: $target"
 }
 
-entries=(
-    "slidecommander-voice.desktop|SlideCommander (Voice)|--voice|Start SlideCommander with voice control and phone remote"
-    "slidecommander-no-voice.desktop|SlideCommander (No Voice)|--no-voice|Start SlideCommander with phone remote only (voice disabled)"
-)
-
-for entry in "${entries[@]}"; do
-    IFS='|' read -r filename name args comment <<< "$entry"
-    write_desktop "$APPS_DIR/$filename" "$name" "$args" "$comment"
-    if [[ -d "$DESKTOP_DIR" ]]; then
-        write_desktop "$DESKTOP_DIR/$filename" "$name" "$args" "$comment"
-        if command -v gio >/dev/null 2>&1; then
-            gio set "$DESKTOP_DIR/$filename" metadata::trusted true 2>/dev/null || true
-        fi
+write_desktop "$APPS_DIR/slidecommander.desktop"
+if [[ -d "$DESKTOP_DIR" ]]; then
+    write_desktop "$DESKTOP_DIR/slidecommander.desktop"
+    if command -v gio >/dev/null 2>&1; then
+        gio set "$DESKTOP_DIR/slidecommander.desktop" metadata::trusted true 2>/dev/null || true
     fi
-done
+fi

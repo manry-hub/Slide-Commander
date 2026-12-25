@@ -20,39 +20,8 @@ if not exist "%VENV_PY%" (
     exit /b 1
 )
 
-set "PASS_ARGS="
-
-if "%~1"=="" (
-    echo.
-    echo ==================================
-    echo   SlideCommander Launcher
-    echo ==================================
-    echo   [1] Voice + Phone Remote ^(default^)
-    echo   [2] Phone Remote Only ^(--no-voice^)
-    echo   [3] Wake-Word Mode ^(--wake-word^)
-    echo ==================================
-    choice /c 123 /n /m "Select mode [1-3]: "
-    if errorlevel 3 (
-        set "PASS_ARGS= --wake-word"
-    ) else if errorlevel 2 (
-        set "PASS_ARGS= --no-voice"
-    ) else (
-        set "PASS_ARGS="
-    )
-    goto launch
-)
-
-:parse_args
-if "%~1"=="" goto launch
-if /i not "%~1"=="--voice" (
-    set "PASS_ARGS=%PASS_ARGS% %1"
-)
-shift
-goto parse_args
-
-:launch
-title SlideCommander%PASS_ARGS%
-"%VENV_PY%" "%~dp0main.py"%PASS_ARGS%
+title SlideCommander
+"%VENV_PY%" "%~dp0main.py" %*
 set "EXIT_CODE=%ERRORLEVEL%"
 
 if not "%EXIT_CODE%"=="0" (

@@ -834,12 +834,6 @@ socket.on('disconnect', () => {
   $slabel.textContent = 'OFFLINE';
 });
 
-socket.on('ack', data => {
-  if (data.source === 'voice' && navigator.vibrate) {
-    navigator.vibrate(50);
-  }
-});
-
 // ── Slide commands ─────────────────────────────────────────────────────────
 const _lastCmdTime = {};
 function _sendCmd(action, source = 'button') {

@@ -2,7 +2,7 @@ import sys
 import os
 from unittest.mock import MagicMock
 
-# Ensure the project root is on sys.path so that `import voice`, `import keyboard`,
+# Ensure the project root is on sys.path so that `import keyboard`, `import server`,
 # etc. work regardless of which directory pytest is invoked from.
 sys.path.insert(0, os.path.dirname(__file__))
 

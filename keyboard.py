@@ -3,8 +3,8 @@ Keyboard simulation module — Layer 1 of the dependency DAG.
 
 Translates command names into OS key-press events via PyAutoGUI (Windows,
 macOS, Linux X11) or Linux evdev UInput (Wayland / headless X-less Linux).
-This module has no knowledge of networking, voice, or the web layer.
-All slide actions from both server.py and voice.py route through here.
+This module has no knowledge of networking or the web layer.
+All slide actions from server.py route through here.
 """
 
 from __future__ import annotations
@@ -16,8 +16,8 @@ import threading
 import time
 
 _pyautogui_lock = threading.Lock()
-# Hard cap on Right-arrow presses in edit-mode goto so an out-of-range voice
-# command (e.g. "slide 40" on a 20-slide deck) completes in milliseconds
+# Hard cap on Right-arrow presses in edit-mode goto so an out-of-range
+# command (e.g. "goto:40" on a 20-slide deck) completes in milliseconds
 # rather than pressing Right dozens of extra times.  Presentations rarely
 # exceed 500 slides, and Right-arrow stops naturally at the last slide anyway.
 _MAX_EDIT_SLIDES = 500
