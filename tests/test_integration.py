@@ -97,3 +97,40 @@ class TestWebSocketIntegration:
 
             server.handle_mouse_zoom({"dy": 0})
             mock_zoom.assert_not_called()
+
+    def test_it05c_mouse_down_up_and_disconnect_release(self, monkeypatch):
+        """IT-05c: mouse_down tracks held button and disconnect auto-releases it."""
+        server._held_buttons.clear()
+        fake_req = MagicMock(sid="sid-1")
+        monkeypatch.setattr(server, "request", fake_req)
+
+        with patch.object(keyboard, "mouse_button_down") as mdown, \
+             patch.object(keyboard, "mouse_button_up") as mup:
+            server.handle_mouse_down({"button": "left"})
+            mdown.assert_called_once_with("left")
+            assert "left" in server._held_buttons.get("sid-1", set())
+
+            server.handle_disconnect()
+            mup.assert_called_once_with("left")
+            assert "sid-1" not in server._held_buttons
+
+            mup.reset_mock()
+            server.handle_mouse_down({"button": "left"})
+            server.handle_mouse_up({"button": "left"})
+            mup.assert_called_once_with("left")
+            assert "sid-1" not in server._held_buttons
+
+    def test_it05d_laser_toggle_broadcasts_state(self, monkeypatch):
+        """IT-05d: handle_laser_toggle updates laser overlay and broadcasts laser_state."""
+        broadcasts: list[tuple[str, dict]] = []
+        monkeypatch.setattr(server.socketio, "emit", lambda ev, payload: broadcasts.append((ev, payload)))
+
+        with patch.object(server.laser, "set_enabled", return_value=True) as mset, \
+             patch.object(server.laser, "toggle", return_value=False) as mtoggle:
+            server.handle_laser_toggle({"enabled": True})
+            mset.assert_called_once_with(True)
+            assert broadcasts[-1] == ("laser_state", {"enabled": True})
+
+            server.handle_laser_toggle(None)
+            mtoggle.assert_called_once_with()
+            assert broadcasts[-1] == ("laser_state", {"enabled": False})

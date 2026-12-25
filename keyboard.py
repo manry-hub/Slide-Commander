@@ -227,6 +227,13 @@ def warmup() -> None:
         print(f"  [KEYBOARD][WARN] UInput warmup skipped ({type(exc).__name__}: {exc})")
 
 
+_MOUSEEVENTF_MOVE = 0x0001
+_MOUSEEVENTF_LEFTDOWN = 0x0002
+_MOUSEEVENTF_LEFTUP = 0x0004
+_MOUSEEVENTF_RIGHTDOWN = 0x0008
+_MOUSEEVENTF_RIGHTUP = 0x0010
+
+
 def move_mouse(dx: int, dy: int) -> None:
     """Move the OS cursor relatively by (*dx*, *dy*) pixels."""
     if dx == 0 and dy == 0:
@@ -242,6 +249,11 @@ def move_mouse(dx: int, dy: int) -> None:
             if dy:
                 ui.write(ecodes.EV_REL, ecodes.REL_Y, int(dy))
             ui.syn()
+        return
+
+    if sys.platform == "win32":
+        import ctypes
+        ctypes.windll.user32.mouse_event(_MOUSEEVENTF_MOVE, int(dx), int(dy), 0, 0)
         return
 
     import pyautogui
@@ -271,6 +283,60 @@ def click_mouse(button: str = "left") -> None:
     import pyautogui
     pyautogui.FAILSAFE = False
     pyautogui.click(button=button, _pause=False)
+
+
+def mouse_button_down(button: str = "left") -> None:
+    """Press and hold the specified mouse *button* ('left' or 'right')."""
+    if button not in ("left", "right"):
+        raise ValueError(f"Unsupported mouse button {button!r}. Expected 'left' or 'right'.")
+
+    backend = _select_backend()
+    if backend == "uinput":
+        from evdev import ecodes
+
+        code = ecodes.BTN_LEFT if button == "left" else ecodes.BTN_RIGHT
+        with _pyautogui_lock:
+            ui = _get_mouse_uinput()
+            ui.write(ecodes.EV_KEY, code, 1)
+            ui.syn()
+        return
+
+    if sys.platform == "win32":
+        import ctypes
+        flag = _MOUSEEVENTF_LEFTDOWN if button == "left" else _MOUSEEVENTF_RIGHTDOWN
+        ctypes.windll.user32.mouse_event(flag, 0, 0, 0, 0)
+        return
+
+    import pyautogui
+    pyautogui.FAILSAFE = False
+    pyautogui.mouseDown(button=button, _pause=False)
+
+
+def mouse_button_up(button: str = "left") -> None:
+    """Release the specified mouse *button* ('left' or 'right')."""
+    if button not in ("left", "right"):
+        raise ValueError(f"Unsupported mouse button {button!r}. Expected 'left' or 'right'.")
+
+    backend = _select_backend()
+    if backend == "uinput":
+        from evdev import ecodes
+
+        code = ecodes.BTN_LEFT if button == "left" else ecodes.BTN_RIGHT
+        with _pyautogui_lock:
+            ui = _get_mouse_uinput()
+            ui.write(ecodes.EV_KEY, code, 0)
+            ui.syn()
+        return
+
+    if sys.platform == "win32":
+        import ctypes
+        flag = _MOUSEEVENTF_LEFTUP if button == "left" else _MOUSEEVENTF_RIGHTUP
+        ctypes.windll.user32.mouse_event(flag, 0, 0, 0, 0)
+        return
+
+    import pyautogui
+    pyautogui.FAILSAFE = False
+    pyautogui.mouseUp(button=button, _pause=False)
 
 
 _WIN_WHEEL_DELTA = 120

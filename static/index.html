@@ -284,6 +284,13 @@
     .wake-btn.unavailable .wake-dot {
       background: var(--status-offline);
     }
+    .laser-btn.active {
+      border-color: #FF3B30;
+      color: #FF3B30;
+    }
+    .laser-btn.active .wake-dot {
+      background: #FF3B30;
+    }
 
     .status-pill {
       display: flex;
@@ -422,7 +429,8 @@
       letter-spacing: 0.1em;
       color: var(--text-secondary);
     }
-    .tp-surface.touching {
+    .tp-surface.touching,
+    .tp-surface.selecting {
       border-color: var(--accent);
       box-shadow: var(--neu-touch);
     }
@@ -655,6 +663,10 @@
         <span class="wake-dot" aria-hidden="true"></span>
         <span id="wake-label">OFF</span>
       </button>
+      <button class="fs-btn wake-btn laser-btn" id="btn-laser" title="Laser Pointer: OFF" aria-label="Toggle Laser Pointer" aria-pressed="false">
+        <span class="wake-dot" aria-hidden="true"></span>
+        <span>LASER</span>
+      </button>
       
     </div>
     <div class="hdr-right">
@@ -758,7 +770,7 @@
           <button class="tp-btn cmd-btn" data-action="super">WIN / SUPER</button>
           <button class="tp-btn cmd-btn" data-action="alt_tab">ALT + TAB</button>
         </div>
-        <div class="tp-row-2">
+        <div class="tp-row-3">
           <button class="tp-btn" id="btn-kbd">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="2" y="4" width="20" height="16" rx="2"/>
@@ -766,6 +778,7 @@
             </svg>
             KEYBOARD
           </button>
+          <button class="tp-btn" id="tp-drag" title="Hold left click to select or drag" aria-pressed="false">SELECT</button>
           <button class="tp-btn" id="tp-right">RIGHT CLICK</button>
         </div>
       </div>
@@ -801,6 +814,27 @@ function timerReset() {
   document.getElementById('btn-ts').textContent='START';
   if (window.scWake) window.scWake.disable();
 }
+
+// ── Haptic Feedback ────────────────────────────────────────────────────────
+let _lastHapticTs = 0;
+function haptic(ms = 12) {
+  const now = Date.now();
+  if (now - _lastHapticTs < 60) return;
+  _lastHapticTs = now;
+  try {
+    if (navigator.vibrate) navigator.vibrate(ms);
+  } catch (_) {}
+}
+document.addEventListener('touchstart', e => {
+  if (e.target && e.target.closest('button')) {
+    haptic(12);
+  }
+}, { passive: true });
+document.addEventListener('click', e => {
+  if (e.target && e.target.closest('button')) {
+    haptic(12);
+  }
+});
 
 // ── Ripple ─────────────────────────────────────────────────────────────────
 function addRipple(e) {
@@ -894,7 +928,57 @@ document.querySelectorAll('.key-btn').forEach(btn => {
   const $pad   = document.getElementById('tp-surface');
   const $sens  = document.getElementById('tp-sens');
   const $sVal  = document.getElementById('tp-sens-val');
+  const $drag  = document.getElementById('tp-drag');
   const $right = document.getElementById('tp-right');
+  let dragActive = false;
+
+  function syncDragUI() {
+    $drag.classList.toggle('active', dragActive);
+    $drag.setAttribute('aria-pressed', String(dragActive));
+    $drag.textContent = dragActive ? 'RELEASE' : 'SELECT';
+    $pad.classList.toggle('selecting', dragActive);
+  }
+
+  function toggleDrag(e) {
+    if (e) addRipple(e);
+    dragActive = !dragActive;
+    syncDragUI();
+    _lastHapticTs = 0;
+    haptic(dragActive ? 24 : 10);
+    socket.emit(dragActive ? 'mouse_down' : 'mouse_up', { button: 'left' });
+  }
+
+  $drag.addEventListener('touchstart', addRipple, { passive: true });
+  $drag.addEventListener('touchend', e => {
+    e.preventDefault();
+    toggleDrag();
+  });
+  $drag.addEventListener('click', toggleDrag);
+
+  socket.on('disconnect', () => {
+    if (dragActive) {
+      dragActive = false;
+      syncDragUI();
+    }
+  });
+
+  // ── Laser Pointer Overlay Toggle ─────────────────────────────────────────
+  const $laser = document.getElementById('btn-laser');
+  let laserOn = false;
+  function syncLaserUI(on) {
+    laserOn = !!on;
+    $laser.classList.toggle('active', laserOn);
+    $laser.setAttribute('aria-pressed', String(laserOn));
+    $laser.title = laserOn ? 'Laser Pointer: ON' : 'Laser Pointer: OFF';
+  }
+  function toggleLaser() {
+    socket.emit('laser_toggle', { enabled: !laserOn });
+  }
+  $laser.addEventListener('touchend', e => { e.preventDefault(); toggleLaser(); });
+  $laser.addEventListener('click', toggleLaser);
+  socket.on('laser_state', data => {
+    if (data && typeof data.enabled === 'boolean') syncLaserUI(data.enabled);
+  });
 
   let sens = 3.0;
   try {
@@ -1033,7 +1117,7 @@ document.querySelectorAll('.key-btn').forEach(btn => {
     }
     if (e.touches.length === 0) {
       $pad.classList.remove('touching');
-      if (!isTwoFinger && travel < 10 && (Date.now() - startTime) < 240) {
+      if (!dragActive && !isTwoFinger && travel < 10 && (Date.now() - startTime) < 240) {
         socket.emit('mouse_click', { button: 'left' });
       }
       isTwoFinger = false;

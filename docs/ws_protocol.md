@@ -23,6 +23,10 @@ of the application:
 | 6 | `mouse_click` | Client → Server | Mouse click `{ button: "left" \| "right" }` from touchpad (no `ack`) |
 | 7 | `mouse_scroll` | Client → Server | Vertical wheel scroll `{ dy }` from 2-finger gesture (no `ack`) |
 | 8 | `mouse_zoom` | Client → Server | `Ctrl`+wheel zoom `{ dy }` from 2-finger pinch gesture (no `ack`) |
+| 9 | `mouse_down` | Client → Server | Hold mouse button `{ button: "left" \| "right" }` for drag/select (no `ack`) |
+| 10 | `mouse_up` | Client → Server | Release mouse button `{ button: "left" \| "right" }` (auto-released on disconnect; no `ack`) |
+| 11 | `laser_toggle` | Client → Server | Toggle or set `{ enabled?: bool }` host laser pointer overlay |
+| 12 | `laser_state` | Server → Client | Broadcast current laser overlay state `{ enabled: bool }` |
 
 All timestamps are **Unix epoch milliseconds** (integer). All string fields are
 lowercase unless noted otherwise. Unknown fields in any payload MUST be silently

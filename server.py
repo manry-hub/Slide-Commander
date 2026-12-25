@@ -17,6 +17,7 @@ from flask import Flask, request, send_from_directory
 from flask_socketio import SocketIO, emit
 
 import keyboard
+import laser
 from config import Config
 
 app = Flask(__name__, static_folder="static")
@@ -35,6 +36,9 @@ _keyboard_callback: Optional[Callable[[str], None]] = None
 # Best-effort slide counter — updated on every navigation command.
 # Exposed in every ack payload so the phone UI can display the current slide.
 _slide_counter: int = 1
+# Mouse buttons currently held down per Socket.IO session ID (for drag/select).
+# Released automatically on disconnect so a dropped client never leaves a button stuck.
+_held_buttons: dict[str, set[str]] = {}
 
 
 def get_local_ip() -> str:
@@ -90,11 +94,17 @@ def index():
 @socketio.on("connect")
 def handle_connect():
     print(f"  [WS] client connected    sid={request.sid}")
+    emit("laser_state", {"enabled": laser.is_enabled()})
 
 
 @socketio.on("disconnect")
 def handle_disconnect():
-    print(f"  [WS] client disconnected sid={request.sid}")
+    sid = request.sid
+    held = _held_buttons.pop(sid, None)
+    if held:
+        for button in held:
+            keyboard.mouse_button_up(button)
+    print(f"  [WS] client disconnected sid={sid}")
 
 
 @socketio.on("command")
@@ -151,6 +161,28 @@ def handle_mouse_click(data: dict):
         keyboard.click_mouse(button)
 
 
+@socketio.on("mouse_down")
+def handle_mouse_down(data: dict):
+    """Press and hold left/right mouse button (e.g. SELECT/DRAG toggle)."""
+    button = data.get("button", "left")
+    if button in ("left", "right"):
+        _held_buttons.setdefault(request.sid, set()).add(button)
+        keyboard.mouse_button_down(button)
+
+
+@socketio.on("mouse_up")
+def handle_mouse_up(data: dict):
+    """Release left/right mouse button (e.g. end SELECT/DRAG toggle)."""
+    button = data.get("button", "left")
+    if button in ("left", "right"):
+        held = _held_buttons.get(request.sid)
+        if held is not None:
+            held.discard(button)
+            if not held:
+                _held_buttons.pop(request.sid, None)
+        keyboard.mouse_button_up(button)
+
+
 @socketio.on("mouse_scroll")
 def handle_mouse_scroll(data: dict):
     """Vertical wheel scroll from phone touchpad."""
@@ -187,6 +219,16 @@ def handle_key_press(data: dict):
     key = data.get("key", "")
     if key in ("backspace", "enter", "tab", "escape", "space", "up", "down", "left", "right"):
         keyboard.press_key(key)
+
+
+@socketio.on("laser_toggle")
+def handle_laser_toggle(data: dict | None = None):
+    """Toggle or set the click-through laser pointer overlay on the host."""
+    if isinstance(data, dict) and "enabled" in data:
+        enabled = laser.set_enabled(bool(data["enabled"]))
+    else:
+        enabled = laser.toggle()
+    socketio.emit("laser_state", {"enabled": enabled})
 
 
 # ── Public API ────────────────────────────────────────────────────────────────

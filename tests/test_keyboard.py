@@ -234,3 +234,47 @@ class TestMouseScrollAndZoom:
             ms.assert_not_called()
             mku.assert_not_called()
 
+    def test_mouse_button_down_and_up(self):
+        fake_user32 = MagicMock()
+        fake_ctypes = MagicMock()
+        fake_ctypes.windll.user32 = fake_user32
+        with patch.object(keyboard.sys, "platform", "win32"), \
+             patch("keyboard._select_backend", return_value="pyautogui"), \
+             patch.dict("sys.modules", {"ctypes": fake_ctypes}):
+            keyboard.mouse_button_down("left")
+            keyboard.mouse_button_up("left")
+            fake_user32.mouse_event.assert_any_call(0x0002, 0, 0, 0, 0)
+            fake_user32.mouse_event.assert_any_call(0x0004, 0, 0, 0, 0)
+
+    def test_mouse_button_down_and_up_non_windows(self):
+        with patch.object(keyboard.sys, "platform", "linux"), \
+             patch("keyboard._select_backend", return_value="pyautogui"), \
+             patch("pyautogui.mouseDown") as mdown, \
+             patch("pyautogui.mouseUp") as mup:
+            keyboard.mouse_button_down("left")
+            keyboard.mouse_button_up("left")
+            mdown.assert_called_once_with(button="left", _pause=False)
+            mup.assert_called_once_with(button="left", _pause=False)
+
+    def test_mouse_button_down_up_invalid_raises(self):
+        with pytest.raises(ValueError, match="Unsupported mouse button"):
+            keyboard.mouse_button_down("middle")
+        with pytest.raises(ValueError, match="Unsupported mouse button"):
+            keyboard.mouse_button_up("middle")
+
+    def test_move_mouse_uses_mouse_event_on_windows(self):
+        fake_user32 = MagicMock()
+        fake_ctypes = MagicMock()
+        fake_ctypes.windll.user32 = fake_user32
+        with patch.object(keyboard.sys, "platform", "win32"), \
+             patch("keyboard._select_backend", return_value="pyautogui"), \
+             patch.dict("sys.modules", {"ctypes": fake_ctypes}):
+            keyboard.move_mouse(12, -5)
+            fake_user32.mouse_event.assert_called_once_with(0x0001, 12, -5, 0, 0)
+
+    def test_move_mouse_zero_is_noop(self):
+        with patch("keyboard._select_backend", return_value="pyautogui"), \
+             patch("pyautogui.moveRel") as mm:
+            keyboard.move_mouse(0, 0)
+            mm.assert_not_called()
+
