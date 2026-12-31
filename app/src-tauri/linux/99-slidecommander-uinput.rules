@@ -1,0 +1,2 @@
+# Allow active desktop users to create virtual keyboard/mouse devices on Wayland
+KERNEL=="uinput", MODE="0660", GROUP="input", TAG+="uaccess", OPTIONS+="static_node=uinput"

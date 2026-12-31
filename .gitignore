@@ -34,3 +34,10 @@ build/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Tauri desktop build artifacts & bundled binaries
+app/node_modules/
+app/src-tauri/target/
+app/src-tauri/gen/
+app/src-tauri/resources/adb/*
+!app/src-tauri/resources/adb/.gitkeep

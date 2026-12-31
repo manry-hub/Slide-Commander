@@ -1,0 +1,57 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "SlideCommander",
+  "version": "3.0.0",
+  "identifier": "com.slidecommander.desktop",
+  "build": {
+    "frontendDist": "../desktop-ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "SlideCommander",
+        "width": 440,
+        "height": 680,
+        "minWidth": 400,
+        "minHeight": 600,
+        "resizable": true,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:;"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "deb"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "resources": {
+      "resources/adb/*": "adb/"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "perMachine",
+        "installerHooks": "./windows/hooks.nsh"
+      }
+    },
+    "linux": {
+      "deb": {
+        "depends": ["libxdo3"],
+        "files": {
+          "/etc/udev/rules.d/99-slidecommander-uinput.rules": "./linux/99-slidecommander-uinput.rules",
+          "/usr/share/gnome-shell/extensions/slidecommander-laser@slidecommander": "../../gnome_extension/slidecommander-laser@slidecommander"
+        },
+        "postInstallScript": "./linux/postinst.sh",
+        "postRemoveScript": "./linux/postrm.sh"
+      }
+    }
+  }
+}

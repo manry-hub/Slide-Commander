@@ -1,0 +1,14 @@
+{
+  "name": "slidecommander-desktop",
+  "version": "3.0.0",
+  "private": true,
+  "description": "SlideCommander Tauri v2 desktop launcher",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SlideCommander</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <header class="card header">
+      <div class="brand">
+        <span class="logo">SlideCommander</span>
+      </div>
+      <div class="status-pill" id="status-pill">
+        <span class="dot" id="status-dot"></span>
+        <span id="status-text">STOPPED</span>
+      </div>
+    </header>
+
+    <div class="mode-tabs" role="tablist" aria-label="Connection mode">
+      <button class="mode-tab active" data-mode="wifi" role="tab" aria-selected="true">Wi-Fi LAN</button>
+      <button class="mode-tab" data-mode="hotspot" role="tab" aria-selected="false">Hotspot</button>
+      <button class="mode-tab" data-mode="usb" role="tab" aria-selected="false">USB (Android)</button>
+    </div>
+
+    <section class="card options">
+      <p class="hint" id="mode-hint">Connect phone &amp; laptop to the same Wi-Fi, then scan the QR code.</p>
+
+      <label class="field-label" id="target-label" for="target-select">Network Interface / IP</label>
+      <div class="row">
+        <select id="target-select" class="select"></select>
+        <button id="btn-refresh" class="btn-secondary" type="button">Refresh</button>
+      </div>
+
+      <div class="row ctrl-row">
+        <div class="port-wrap">
+          <label class="port-label" for="port-input">PORT</label>
+          <input id="port-input" class="input-port" type="number" min="1024" max="65535" value="5000" />
+        </div>
+        <button id="btn-toggle" class="btn-primary" type="button">Start Server</button>
+      </div>
+    </section>
+
+    <div class="banner" id="banner" hidden></div>
+
+    <section class="card qr-card">
+      <div class="qr-box" id="qr-box">
+        <span class="qr-empty">Start the server to generate<br />a scannable QR code</span>
+      </div>
+      <div class="url-text" id="url-text">—</div>
+      <div class="row qr-actions">
+        <button id="btn-copy" class="btn-secondary" type="button" disabled>Copy URL</button>
+        <button id="btn-open" class="btn-secondary" type="button" disabled>Open in Browser</button>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span id="backend-label">Backend: detecting…</span>
+      <span>•</span>
+      <span id="adb-label">ADB: —</span>
+    </footer>
+  </div>
+
+  <script src="main.js"></script>
+</body>
+</html>

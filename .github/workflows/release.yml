@@ -1,0 +1,81 @@
+name: Release Desktop (Tauri)
+
+on:
+  push:
+    tags:
+      - "v3.*"
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            pt_zip: platform-tools-latest-windows.zip
+            targets: nsis
+          - os: ubuntu-22.04
+            pt_zip: platform-tools-latest-linux.zip
+            targets: deb
+          - os: macos-latest
+            pt_zip: platform-tools-latest-darwin.zip
+            targets: dmg
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux Tauri dependencies
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libxdo-dev \
+            libssl-dev \
+            unzip
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Fetch minimal adb binary (offline USB mode)
+        shell: bash
+        run: |
+          mkdir -p app/src-tauri/resources/adb tmp-pt
+          curl -fsSL "https://dl.google.com/android/repository/${{ matrix.pt_zip }}" -o tmp-pt/pt.zip
+          unzip -q tmp-pt/pt.zip -d tmp-pt
+          if [ "${{ matrix.os }}" = "windows-latest" ]; then
+            cp tmp-pt/platform-tools/adb.exe app/src-tauri/resources/adb/
+            cp tmp-pt/platform-tools/AdbWinApi.dll app/src-tauri/resources/adb/
+            cp tmp-pt/platform-tools/AdbWinUsbApi.dll app/src-tauri/resources/adb/
+          else
+            cp tmp-pt/platform-tools/adb app/src-tauri/resources/adb/
+            chmod +x app/src-tauri/resources/adb/adb
+          fi
+          cp tmp-pt/platform-tools/NOTICE.txt app/src-tauri/resources/adb/
+          rm -rf tmp-pt
+
+      - name: Install Tauri CLI
+        working-directory: app
+        run: npm install
+
+      - name: Build Tauri bundle
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: app
+          args: --bundles ${{ matrix.targets }}
+          tagName: ${{ github.ref_name }}
+          releaseName: "SlideCommander ${{ github.ref_name }}"
+          releaseDraft: true
+          prerelease: false

@@ -1,0 +1,169 @@
+use serde::Serialize;
+use std::collections::HashSet;
+use std::net::{IpAddr, Ipv4Addr, UdpSocket};
+
+const HOTSPOT_PREFIXES: &[&str] = &[
+    "192.168.43.",  // Android hotspot (classic)
+    "192.168.137.", // Windows Mobile Hotspot
+    "172.20.10.",   // iOS Personal Hotspot
+    "10.42.0.",     // Linux NetworkManager hotspot
+];
+
+const VIRTUAL_IFACE_PREFIXES: &[&str] = &[
+    "lo",
+    "docker",
+    "br-",
+    "veth",
+    "vethernet",
+    "virbr",
+    "vmnet",
+    "vmware",
+    "vboxnet",
+    "virtualbox",
+    "hyper-v",
+    "tailscale",
+    "tun",
+    "tap",
+    "wg",
+];
+
+#[derive(Debug, Clone, Serialize)]
+pub struct NetworkInterface {
+    pub iface: String,
+    pub ip: String,
+    pub is_hotspot: bool,
+}
+
+pub fn is_hotspot_candidate(iface: &str, ip: &str) -> bool {
+    let lower = iface.to_lowercase();
+    if lower.starts_with("ap")
+        || lower.starts_with("softap")
+        || lower.starts_with("hotspot")
+        || lower.contains("wi-fi direct")
+        || lower.contains("local area connection*")
+    {
+        return true;
+    }
+    HOTSPOT_PREFIXES.iter().any(|p| ip.starts_with(p))
+}
+
+pub fn is_virtual_iface(iface: &str) -> bool {
+    let lower = iface.to_lowercase();
+    VIRTUAL_IFACE_PREFIXES.iter().any(|p| lower.starts_with(p))
+}
+
+fn is_usable_ipv4(ip: Ipv4Addr) -> bool {
+    !ip.is_loopback() && !ip.is_link_local() && !ip.is_unspecified()
+}
+
+fn udp_probe_ip() -> Option<String> {
+    let sock = UdpSocket::bind("0.0.0.0:0").ok()?;
+    sock.connect("8.8.8.8:80").ok()?;
+    match sock.local_addr().ok()?.ip() {
+        IpAddr::V4(v4) if is_usable_ipv4(v4) => Some(v4.to_string()),
+        _ => None,
+    }
+}
+
+pub fn list_local_ips() -> Vec<NetworkInterface> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    let probe = udp_probe_ip();
+
+    if let Ok(ifaces) = if_addrs::get_if_addrs() {
+        for iface in ifaces {
+            if is_virtual_iface(&iface.name) {
+                continue;
+            }
+            if let IpAddr::V4(v4) = iface.ip() {
+                if !is_usable_ipv4(v4) {
+                    continue;
+                }
+                let ip = v4.to_string();
+                if seen.insert(ip.clone()) {
+                    let is_hotspot = is_hotspot_candidate(&iface.name, &ip);
+                    out.push(NetworkInterface {
+                        iface: iface.name,
+                        ip,
+                        is_hotspot,
+                    });
+                }
+            }
+        }
+    }
+
+    if let Some(ref p) = probe {
+        if seen.insert(p.clone()) {
+            let is_hotspot = is_hotspot_candidate("default", p);
+            out.push(NetworkInterface {
+                iface: "default".to_string(),
+                ip: p.clone(),
+                is_hotspot,
+            });
+        }
+    }
+
+    out.sort_by_key(|item| {
+        let lower = item.iface.to_lowercase();
+        let is_probe = if probe.as_deref() == Some(item.ip.as_str()) {
+            0
+        } else {
+            1
+        };
+        let is_hs = if item.is_hotspot { 0 } else { 1 };
+        let is_wifi = if lower.starts_with("wl")
+            || lower.starts_with("wi-fi")
+            || lower.starts_with("wifi")
+            || lower.starts_with("airport")
+        {
+            0
+        } else {
+            1
+        };
+        (is_probe, is_hs, is_wifi, lower)
+    });
+
+    out
+}
+
+pub fn get_local_ip(prefer_hotspot: bool) -> String {
+    let candidates = list_local_ips();
+    if prefer_hotspot {
+        if let Some(hs) = candidates.iter().find(|c| c.is_hotspot) {
+            return hs.ip.clone();
+        }
+    }
+    if let Some(probe) = udp_probe_ip() {
+        return probe;
+    }
+    candidates
+        .first()
+        .map(|c| c.ip.clone())
+        .unwrap_or_else(|| "127.0.0.1".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_hotspot_candidates() {
+        assert!(is_hotspot_candidate("wlan0", "192.168.43.10"));
+        assert!(is_hotspot_candidate("Wi-Fi", "192.168.137.1"));
+        assert!(is_hotspot_candidate("en0", "172.20.10.3"));
+        assert!(is_hotspot_candidate("wlp2s0", "10.42.0.1"));
+        assert!(is_hotspot_candidate("ap0", "192.168.50.1"));
+        assert!(!is_hotspot_candidate("wlan0", "192.168.1.25"));
+    }
+
+    #[test]
+    fn filters_virtual_ifaces() {
+        assert!(is_virtual_iface("lo"));
+        assert!(is_virtual_iface("docker0"));
+        assert!(is_virtual_iface("vEthernet (WSL)"));
+        assert!(is_virtual_iface("VMware Network Adapter VMnet8"));
+        assert!(is_virtual_iface("tailscale0"));
+        assert!(!is_virtual_iface("wlan0"));
+        assert!(!is_virtual_iface("Wi-Fi"));
+    }
+}
