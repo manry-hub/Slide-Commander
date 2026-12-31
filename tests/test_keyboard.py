@@ -7,7 +7,7 @@ Platform detection is also patched so modifier-key routing is testable.
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 

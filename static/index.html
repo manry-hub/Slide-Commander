@@ -301,7 +301,10 @@
       box-shadow: var(--neu-pressed);
       border-radius: 99px;
       padding: 6px 12px;
+      transition: border-color 180ms var(--ease-out), transform 150ms var(--ease-out);
     }
+    .status-pill:hover { border-color: var(--accent); }
+    .status-pill:active { transform: translateY(1px); }
     .s-dot {
       width: 7px;
       height: 7px;
@@ -318,6 +321,145 @@
       transition: color 250ms var(--ease-out);
     }
     .s-label.online { color: var(--status-online); }
+
+    /* ── Connection Mode Modal ──────────────────────────────────────────────── */
+    .conn-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 400;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(10, 12, 16, 0.52);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+    }
+    .conn-backdrop.open { display: flex; }
+    .conn-sheet {
+      width: 100%;
+      max-width: 400px;
+      background: var(--bg-surface);
+      border: 1px solid var(--stroke-subtle);
+      border-radius: var(--radius-md);
+      box-shadow: var(--neu-raised);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      animation: fadeSlideIn 220ms var(--ease-out) backwards;
+    }
+    .conn-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .conn-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+    .conn-close {
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-recessed);
+      border: 1px solid var(--stroke-subtle);
+      color: var(--text-secondary);
+      box-shadow: var(--neu-raised-sm);
+    }
+    .conn-close:active { box-shadow: var(--neu-pressed); }
+    .conn-current {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      background: var(--bg-recessed);
+      border: 1px solid var(--stroke-subtle);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .conn-current strong { color: var(--text-primary); }
+    .conn-card {
+      background: var(--bg-base);
+      border: 1px solid var(--stroke-subtle);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .conn-card.active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent-dim);
+    }
+    .conn-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .conn-card-name {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+    .conn-badge {
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      padding: 2px 7px;
+      border-radius: 99px;
+      background: var(--accent-dim);
+      color: var(--accent);
+    }
+    .conn-row {
+      display: flex;
+      gap: 6px;
+    }
+    .conn-input {
+      flex: 1;
+      min-width: 0;
+      padding: 7px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--stroke-subtle);
+      background: var(--bg-recessed);
+      box-shadow: var(--neu-pressed);
+      color: var(--text-primary);
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.72rem;
+      outline: none;
+    }
+    .conn-input:focus { border-color: var(--accent); }
+    .conn-go {
+      flex-shrink: 0;
+      padding: 7px 12px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: var(--accent-fg);
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    .conn-go:active { background: var(--accent-hover); }
+    .conn-hint {
+      font-size: 0.68rem;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+    .conn-note {
+      font-size: 0.67rem;
+      color: var(--text-muted);
+      text-align: center;
+      line-height: 1.35;
+    }
 
     /* ── Timer + ESC Card ───────────────────────────────────────────────────── */
     .ctrl-dock {
@@ -549,12 +691,21 @@
       color: var(--accent);
     }
 
-    /* ── Speed Slider Row ───────────────────────────────────────────────────── */
+    /* ── Speed Slider + Touchpad Tools Row ──────────────────────────────────── */
+    .tp-tools-row {
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+      flex-shrink: 0;
+      width: 100%;
+    }
     .tp-sens-row {
       display: flex;
       align-items: center;
-      gap: 12px;
-      padding: 8px 14px;
+      gap: 10px;
+      padding: 8px 12px;
+      flex: 1;
+      min-width: 0;
       background: var(--bg-surface);
       border: 1px solid var(--stroke-subtle);
       border-radius: var(--radius-sm);
@@ -566,6 +717,7 @@
     }
     .tp-sens-row input[type=range] {
       flex: 1;
+      min-width: 0;
       height: 6px;
       -webkit-appearance: none;
       appearance: none;
@@ -574,6 +726,54 @@
       box-shadow: var(--neu-pressed);
       outline: none;
     }
+    .tp-tool-btn {
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 8px 10px;
+      min-width: 42px;
+      flex-shrink: 0;
+      border-radius: var(--radius-sm);
+      background: var(--bg-surface);
+      border: 1px solid var(--stroke-subtle);
+      box-shadow: var(--neu-raised-sm);
+      color: var(--text-secondary);
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.7rem;
+      font-weight: 700;
+      white-space: nowrap;
+      transition: transform 150ms var(--ease-out), box-shadow 150ms var(--ease-out), color 200ms var(--ease-out), border-color 200ms var(--ease-out);
+    }
+    .tp-tool-btn:hover { color: var(--text-primary); }
+    .tp-tool-btn:active {
+      transform: translateY(1px);
+      box-shadow: var(--neu-pressed);
+      color: var(--accent);
+    }
+    .tp-tool-btn.active {
+      background: var(--bg-recessed);
+      box-shadow: var(--neu-pressed);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .tp-tool-btn .orient-icon {
+      transition: transform 220ms var(--ease-out);
+    }
+    #tp-pad-icon {
+      transition: transform 220ms var(--ease-out);
+    }
+    #tp-orient-hint {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      display: none;
+    }
+    #tp-orient-hint.visible { display: block; }
     .tp-sens-row input[type=range]::-webkit-slider-thumb {
       -webkit-appearance: none;
       appearance: none;
@@ -638,6 +838,89 @@
       .tp-btn { padding: 8px 4px; }
       .tp-sens-row { padding: 6px 12px; }
     }
+
+    /* ── Full Touchpad Mode & Floating Mini Bar (z-index: 200) ──────────────── */
+    .full-tp-bar {
+      display: none;
+      position: fixed;
+      z-index: 200;
+      left: 50%;
+      transform: translateX(-50%);
+      bottom: max(12px, env(safe-area-inset-bottom));
+      align-items: center;
+      gap: 6px;
+      padding: 5px 6px;
+      border-radius: 99px;
+      background: var(--bg-surface);
+      border: 1px solid var(--stroke-subtle);
+      box-shadow: var(--neu-raised);
+    }
+    body.full-tp .full-tp-bar { display: flex; }
+    body.full-tp header,
+    body.full-tp .ctrl-dock,
+    body.full-tp .tp-tools-row,
+    body.full-tp .kbd-bar,
+    body.full-tp .tp-arrows,
+    body.full-tp .tp-extra {
+      display: none;
+    }
+    body.full-tp .app-shell {
+      max-width: none;
+      gap: 0;
+      padding:
+        max(6px, env(safe-area-inset-top))
+        max(6px, env(safe-area-inset-right))
+        max(6px, env(safe-area-inset-bottom))
+        max(6px, env(safe-area-inset-left));
+    }
+    body.full-tp .viz-area,
+    body.full-tp #touchpad-panel {
+      gap: 0;
+      animation: none;
+    }
+    body.full-tp .tp-surface {
+      min-height: 0;
+      padding-bottom: 68px;
+    }
+    .ftp-btn {
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 99px;
+      background: var(--bg-surface);
+      border: 1px solid var(--stroke-subtle);
+      box-shadow: var(--neu-raised-sm);
+      color: var(--text-secondary);
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      white-space: nowrap;
+      transition: transform 150ms var(--ease-out), box-shadow 150ms var(--ease-out), color 200ms var(--ease-out), border-color 200ms var(--ease-out);
+    }
+    .ftp-btn:active {
+      transform: translateY(1px);
+      box-shadow: var(--neu-pressed);
+      color: var(--accent);
+    }
+    .ftp-btn.active {
+      background: var(--bg-recessed);
+      box-shadow: var(--neu-pressed);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .ftp-btn.laser-btn.active {
+      border-color: #FF3B30;
+      color: #FF3B30;
+    }
+    .ftp-btn.ftp-exit {
+      width: 36px;
+      padding: 0;
+    }
   </style>
 </head>
 <body>
@@ -675,10 +958,10 @@
           <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
         </svg>
       </button>
-      <div class="status-pill">
+      <button class="status-pill" id="btn-conn-mode" type="button" title="Connection Mode" aria-label="Open Connection Mode Switcher" aria-haspopup="dialog" aria-expanded="false">
         <span class="s-dot" id="s-dot"></span>
         <span class="s-label" id="s-label">OFFLINE</span>
-      </div>
+      </button>
     </div>
   </header>
 
@@ -691,11 +974,26 @@
     </div>
   </div>
 
-  <!-- ── Speed slider (below Timer) ────────────────────────────────────────── -->
-  <div class="tp-sens-row">
-    <span>SPEED</span>
-    <input type="range" id="tp-sens" min="0.8" max="5.0" step="0.1" value="3.0"/>
-    <span id="tp-sens-val">3.0x</span>
+  <!-- ── Speed slider + Orientation + Full Touchpad ────────────────────────── -->
+  <div class="tp-tools-row">
+    <div class="tp-sens-row">
+      <span>SPEED</span>
+      <input type="range" id="tp-sens" min="0.8" max="5.0" step="0.1" value="3.0"/>
+      <span id="tp-sens-val">3.0x</span>
+    </div>
+    <button class="tp-tool-btn" id="btn-tp-orient" data-orient="0" title="Touchpad Orientation: 0°" aria-label="Rotate Touchpad Orientation">
+      <svg class="orient-icon" id="tp-orient-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/>
+        <path d="M21 3v5h-5"/>
+      </svg>
+      <span id="tp-orient-label">0°</span>
+    </button>
+    <button class="tp-tool-btn" id="btn-full-tp" title="Full Touchpad Mode" aria-label="Enter Full Touchpad Mode" aria-pressed="false">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="16" rx="3"/>
+        <path d="M8 9L5 6m0 0h3m-3 0v3M16 9l3-3m0 0h-3m3 0v3M8 15l-3 3m0 0h3m-3 0v-3M16 15l3 3m0 0h-3m3 0v-3"/>
+      </svg>
+    </button>
   </div>
 
   <!-- ── Touchpad area ─────────────────────────────────────────────────────── -->
@@ -725,11 +1023,11 @@
       </div>
 
       <div class="tp-surface" id="tp-surface">
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg id="tp-pad-icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="3" y="4" width="18" height="16" rx="4"/>
           <path d="M3 14h18M12 14v6"/>
         </svg>
-        
+        <span id="tp-orient-hint" aria-live="polite"></span>
       </div>
 
       <div class="tp-arrows">
@@ -784,6 +1082,78 @@
       </div>
     </div>
   </div>
+</div>
+
+<div class="conn-backdrop" id="conn-backdrop" role="dialog" aria-modal="true" aria-labelledby="conn-title">
+  <div class="conn-sheet">
+    <div class="conn-hdr">
+      <span class="conn-title" id="conn-title">Connection Mode</span>
+      <button class="conn-close" id="conn-close" type="button" aria-label="Close Connection Mode">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"/>
+          <line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="conn-current">
+      <span>Current: <strong id="conn-current-mode">Detecting…</strong></span>
+      <span id="conn-current-url"></span>
+    </div>
+
+    <div class="conn-card" id="conn-card-wifi">
+      <div class="conn-card-top">
+        <span class="conn-card-name">Wi-Fi LAN</span>
+        <span class="conn-badge" id="conn-badge-wifi" hidden>ACTIVE</span>
+      </div>
+      <div class="conn-row">
+        <input type="url" class="conn-input" id="conn-input-wifi" placeholder="http://192.168.1.10:5000" inputmode="url" autocomplete="off" spellcheck="false"/>
+        <button class="conn-go" id="conn-go-wifi" type="button">OPEN</button>
+      </div>
+      <span class="conn-hint">Same Wi-Fi network as laptop.</span>
+    </div>
+
+    <div class="conn-card" id="conn-card-hotspot">
+      <div class="conn-card-top">
+        <span class="conn-card-name">Hotspot</span>
+        <span class="conn-badge" id="conn-badge-hotspot" hidden>ACTIVE</span>
+      </div>
+      <div class="conn-row">
+        <input type="url" class="conn-input" id="conn-input-hotspot" placeholder="http://192.168.43.10:5000" inputmode="url" autocomplete="off" spellcheck="false"/>
+        <button class="conn-go" id="conn-go-hotspot" type="button">OPEN</button>
+      </div>
+      <span class="conn-hint">Phone hotspot connected to laptop (works offline).</span>
+    </div>
+
+    <div class="conn-card" id="conn-card-usb">
+      <div class="conn-card-top">
+        <span class="conn-card-name">USB (Android)</span>
+        <span class="conn-badge" id="conn-badge-usb" hidden>ACTIVE</span>
+      </div>
+      <div class="conn-row">
+        <input type="url" class="conn-input" id="conn-input-usb" placeholder="http://127.0.0.1:5000" inputmode="url" autocomplete="off" spellcheck="false"/>
+        <button class="conn-go" id="conn-go-usb" type="button">OPEN</button>
+      </div>
+      <span class="conn-hint">Plug in USB, enable USB Debugging &amp; select USB mode on laptop.</span>
+    </div>
+
+    <div class="conn-note">Switch mode on the laptop first, or scan its QR code.</div>
+  </div>
+</div>
+
+<div class="full-tp-bar" id="full-tp-bar" role="toolbar" aria-label="Full Touchpad Controls">
+  <button class="ftp-btn" id="ftp-drag" title="Hold left click to select or drag" aria-pressed="false">SELECT</button>
+  <button class="ftp-btn" id="ftp-right" title="Right Click" aria-label="Right Click">RIGHT</button>
+  <button class="ftp-btn laser-btn" id="ftp-laser" title="Laser Pointer: OFF" aria-label="Toggle Laser Pointer" aria-pressed="false">
+    <span class="wake-dot" aria-hidden="true"></span>
+    <span>LASER</span>
+  </button>
+  <button class="ftp-btn ftp-exit" id="ftp-exit" title="Exit Full Touchpad Mode" aria-label="Exit Full Touchpad Mode">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <line x1="18" y1="6" x2="6" y2="18"/>
+      <line x1="6" y1="6" x2="18" y2="18"/>
+    </svg>
+  </button>
 </div>
 
 <video id="wake-video" src="/static/wake.mp4" playsinline muted loop preload="auto" aria-hidden="true" style="position:fixed;bottom:0;right:0;width:2px;height:2px;opacity:0.01;pointer-events:none;"></video>
@@ -850,22 +1220,172 @@ function addRipple(e) {
   r.addEventListener('animationend', ()=>r.remove());
 }
 
+// ── Shared tap/click binding (prevents mobile ghost clicks) ────────────────
+function bindTap(el, handler) {
+  el.addEventListener('touchstart', addRipple, { passive: true });
+  el.addEventListener('touchend', e => {
+    e.preventDefault();
+    handler(e);
+  });
+  el.addEventListener('click', e => {
+    addRipple(e);
+    handler(e);
+  });
+}
+
 // ── Socket.IO ──────────────────────────────────────────────────────────────
 const $sdot   = document.getElementById('s-dot');
 const $slabel = document.getElementById('s-label');
 
-// ── Socket events ──────────────────────────────────────────────────────────
+// ── Socket events & Connection Mode Switcher ───────────────────────────────
 const socket = io({ transports: ['websocket', 'polling'], reconnectionDelay:1000, reconnectionDelayMax:5000 });
+const MODE_META = {
+  wifi:    { label: 'Wi-Fi LAN',     short: 'WIFI' },
+  hotspot: { label: 'Hotspot',       short: 'HSPOT' },
+  usb:     { label: 'USB (Android)', short: 'USB' },
+};
+let _connMode = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') ? 'usb' : 'wifi';
+let _connPort = location.port || '5000';
+let _isOnline = false;
+
+const $btnConn      = document.getElementById('btn-conn-mode');
+const $connBackdrop = document.getElementById('conn-backdrop');
+const $connClose    = document.getElementById('conn-close');
+const $connCurMode  = document.getElementById('conn-current-mode');
+const $connCurUrl   = document.getElementById('conn-current-url');
+const $inWifi       = document.getElementById('conn-input-wifi');
+const $inHotspot    = document.getElementById('conn-input-hotspot');
+const $inUsb        = document.getElementById('conn-input-usb');
+
+function _safeHttpUrl(raw) {
+  const s = (raw || '').trim();
+  if (!s) return '';
+  const candidate = /^https?:\/\//i.test(s) ? s : 'http://' + s;
+  try {
+    const u = new URL(candidate);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
+    return u.origin;
+  } catch (_) {
+    return '';
+  }
+}
+
+function _loadConnMemory() {
+  const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
+  const hWifi = _safeHttpUrl(hash.get('wifi'));
+  const hHs   = _safeHttpUrl(hash.get('hotspot'));
+  try {
+    if (hWifi) localStorage.setItem('sc_last_wifi_url', hWifi);
+    if (hHs)   localStorage.setItem('sc_last_hotspot_url', hHs);
+    $inWifi.value    = hWifi || localStorage.getItem('sc_last_wifi_url') || '';
+    $inHotspot.value = hHs   || localStorage.getItem('sc_last_hotspot_url') || '';
+    $inUsb.value     = localStorage.getItem('sc_last_usb_url') || ('http://127.0.0.1:' + _connPort);
+  } catch (_) {
+    $inWifi.value = hWifi || '';
+    $inHotspot.value = hHs || '';
+    $inUsb.value = 'http://127.0.0.1:' + _connPort;
+  }
+}
+
+function _syncConnUI() {
+  const meta = MODE_META[_connMode] || MODE_META.wifi;
+  $sdot.classList.toggle('online', _isOnline);
+  $slabel.classList.toggle('online', _isOnline);
+  $slabel.textContent = _isOnline ? meta.short : 'OFFLINE';
+  $btnConn.title = 'Connection: ' + meta.label + (_isOnline ? ' (Online)' : ' (Offline)');
+  $connCurMode.textContent = meta.label + (_isOnline ? '' : ' (Offline)');
+  $connCurUrl.textContent = location.host;
+
+  ['wifi', 'hotspot', 'usb'].forEach(m => {
+    const card = document.getElementById('conn-card-' + m);
+    const badge = document.getElementById('conn-badge-' + m);
+    const active = m === _connMode;
+    card.classList.toggle('active', active);
+    badge.hidden = !active;
+  });
+}
+
+function _openConnModal() {
+  _syncConnUI();
+  $connBackdrop.classList.add('open');
+  $btnConn.setAttribute('aria-expanded', 'true');
+}
+function _closeConnModal() {
+  $connBackdrop.classList.remove('open');
+  $btnConn.setAttribute('aria-expanded', 'false');
+}
+
+function _jumpToMode(targetMode) {
+  const input = targetMode === 'wifi' ? $inWifi : (targetMode === 'hotspot' ? $inHotspot : $inUsb);
+  const targetOrigin = _safeHttpUrl(input.value);
+  if (!targetOrigin) {
+    input.focus();
+    return;
+  }
+  const wifiUrl = _safeHttpUrl($inWifi.value);
+  const hsUrl = _safeHttpUrl($inHotspot.value);
+  try {
+    if (wifiUrl) localStorage.setItem('sc_last_wifi_url', wifiUrl);
+    if (hsUrl) localStorage.setItem('sc_last_hotspot_url', hsUrl);
+    if (targetMode === 'usb') localStorage.setItem('sc_last_usb_url', targetOrigin);
+  } catch (_) {}
+  const params = new URLSearchParams();
+  if (wifiUrl) params.set('wifi', wifiUrl);
+  if (hsUrl) params.set('hotspot', hsUrl);
+  const hash = params.toString();
+  location.href = targetOrigin + '/' + (hash ? '#' + hash : '');
+}
+
+$btnConn.addEventListener('click', _openConnModal);
+$connClose.addEventListener('click', _closeConnModal);
+$connBackdrop.addEventListener('click', e => {
+  if (e.target === $connBackdrop) _closeConnModal();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $connBackdrop.classList.contains('open')) _closeConnModal();
+});
+document.getElementById('conn-go-wifi').addEventListener('click', () => _jumpToMode('wifi'));
+document.getElementById('conn-go-hotspot').addEventListener('click', () => _jumpToMode('hotspot'));
+document.getElementById('conn-go-usb').addEventListener('click', () => _jumpToMode('usb'));
+[$inWifi, $inHotspot, $inUsb].forEach((el, i) => {
+  const m = ['wifi', 'hotspot', 'usb'][i];
+  el.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      _jumpToMode(m);
+    }
+  });
+});
+
+_loadConnMemory();
+_syncConnUI();
 
 socket.on('connect', () => {
-  $sdot.classList.add('online');
-  $slabel.classList.add('online');
-  $slabel.textContent = 'ONLINE';
+  _isOnline = true;
+  _syncConnUI();
 });
 socket.on('disconnect', () => {
-  $sdot.classList.remove('online');
-  $slabel.classList.remove('online');
-  $slabel.textContent = 'OFFLINE';
+  _isOnline = false;
+  _syncConnUI();
+});
+socket.on('server_info', info => {
+  if (!info || typeof info !== 'object') return;
+  if (info.mode && MODE_META[info.mode]) _connMode = info.mode;
+  if (info.port) _connPort = String(info.port);
+  try {
+    if (info.mode === 'wifi' && info.url) {
+      localStorage.setItem('sc_last_wifi_url', info.url);
+      $inWifi.value = info.url;
+    } else if (info.mode === 'hotspot' && info.url) {
+      localStorage.setItem('sc_last_hotspot_url', info.url);
+      $inHotspot.value = info.url;
+    }
+    if (info.usb_url) {
+      localStorage.setItem('sc_last_usb_url', info.usb_url);
+      if (!$inUsb.value || _connMode !== 'usb') $inUsb.value = info.usb_url;
+    }
+  } catch (_) {}
+  _syncConnUI();
 });
 
 // ── Slide commands ─────────────────────────────────────────────────────────
@@ -878,33 +1398,12 @@ function _sendCmd(action, source = 'button') {
   return true;
 }
 document.querySelectorAll('.cmd-btn').forEach(btn => {
-  // touchstart: immediate visual ripple so the button feels instant
-  btn.addEventListener('touchstart', addRipple, { passive: true });
-  // touchend: send the command, then preventDefault() stops the browser
-  // from synthesising a ghost 'click' event ~300 ms later (the main cause
-  // of double-firing on mobile).
-  btn.addEventListener('touchend', e => {
-    e.preventDefault();
-    _sendCmd(btn.dataset.action);
-  });
-  // click: handles desktop (mouse) and any non-touch device
-  btn.addEventListener('click', e => {
-    addRipple(e);
-    _sendCmd(btn.dataset.action);
-  });
+  bindTap(btn, () => _sendCmd(btn.dataset.action));
 });
 
 // ── Arrow key buttons ──────────────────────────────────────────────────────
 document.querySelectorAll('.key-btn').forEach(btn => {
-  btn.addEventListener('touchstart', addRipple, { passive: true });
-  btn.addEventListener('touchend', e => {
-    e.preventDefault();
-    socket.emit('key_press', { key: btn.dataset.key });
-  });
-  btn.addEventListener('click', e => {
-    addRipple(e);
-    socket.emit('key_press', { key: btn.dataset.key });
-  });
+  bindTap(btn, () => socket.emit('key_press', { key: btn.dataset.key }));
 });
 
 // ── Hide / Unhide bottom buttons ───────────────────────────────────────────
@@ -925,22 +1424,97 @@ document.querySelectorAll('.key-btn').forEach(btn => {
 
 // ── Touchpad (60 Hz rAF batching + sub-pixel accumulator) ──────────────────
 (function () {
-  const $pad   = document.getElementById('tp-surface');
-  const $sens  = document.getElementById('tp-sens');
-  const $sVal  = document.getElementById('tp-sens-val');
-  const $drag  = document.getElementById('tp-drag');
-  const $right = document.getElementById('tp-right');
+  const $pad        = document.getElementById('tp-surface');
+  const $padIcon    = document.getElementById('tp-pad-icon');
+  const $orientBtn  = document.getElementById('btn-tp-orient');
+  const $orientIcon = document.getElementById('tp-orient-icon');
+  const $orientLbl  = document.getElementById('tp-orient-label');
+  const $orientHint = document.getElementById('tp-orient-hint');
+  const $fullBtn    = document.getElementById('btn-full-tp');
+  const $ftpDrag    = document.getElementById('ftp-drag');
+  const $ftpRight   = document.getElementById('ftp-right');
+  const $ftpLaser   = document.getElementById('ftp-laser');
+  const $ftpExit    = document.getElementById('ftp-exit');
+  const $sens       = document.getElementById('tp-sens');
+  const $sVal       = document.getElementById('tp-sens-val');
+  const $drag       = document.getElementById('tp-drag');
+  const $right      = document.getElementById('tp-right');
   let dragActive = false;
 
+  const ORIENT_STEPS = [0, 90, 180, 270];
+  let tpOrient = 0;
+  try {
+    const savedOrient = parseInt(localStorage.getItem('sc_tp_orient'), 10);
+    if (ORIENT_STEPS.includes(savedOrient)) tpOrient = savedOrient;
+  } catch (_) {}
+
+  function rotateDelta(dx, dy, orient) {
+    switch (orient) {
+      case 90:  return { dx: -dy, dy: dx };
+      case 180: return { dx: -dx, dy: -dy };
+      case 270: return { dx: dy, dy: -dx };
+      default:  return { dx, dy };
+    }
+  }
+
+  function syncOrientUI() {
+    $orientBtn.dataset.orient = String(tpOrient);
+    $orientBtn.classList.toggle('active', tpOrient !== 0);
+    $orientBtn.title = 'Touchpad Orientation: ' + tpOrient + '°';
+    $orientLbl.textContent = tpOrient + '°';
+    $orientIcon.style.transform = 'rotate(' + tpOrient + 'deg)';
+    // Rotate icon opposite to phone CW tilt so it stays visually upright.
+    const iconDeg = tpOrient === 0 ? 0 : (tpOrient === 180 ? 180 : -tpOrient);
+    $padIcon.style.transform = 'rotate(' + iconDeg + 'deg)';
+    if (tpOrient === 0) {
+      $orientHint.textContent = '';
+      $orientHint.classList.remove('visible');
+    } else {
+      $orientHint.textContent = tpOrient + '°';
+      $orientHint.classList.add('visible');
+    }
+  }
+
+  function cycleOrient() {
+    const idx = ORIENT_STEPS.indexOf(tpOrient);
+    tpOrient = ORIENT_STEPS[(idx + 1) % ORIENT_STEPS.length];
+    accDx = 0; accDy = 0; remX = 0; remY = 0; scrollRem = 0;
+    try { localStorage.setItem('sc_tp_orient', String(tpOrient)); } catch (_) {}
+    syncOrientUI();
+  }
+
+  bindTap($orientBtn, cycleOrient);
+
+  function setFullTp(enabled) {
+    const on = !!enabled;
+    if (on && window.scCloseKbd && document.body.classList.contains('kbd-open')) {
+      window.scCloseKbd();
+    }
+    document.body.classList.toggle('full-tp', on);
+    $fullBtn.classList.toggle('active', on);
+    $fullBtn.setAttribute('aria-pressed', String(on));
+    $fullBtn.title = on ? 'Exit Full Touchpad Mode' : 'Full Touchpad Mode';
+  }
+
+  bindTap($fullBtn, () => setFullTp(!document.body.classList.contains('full-tp')));
+  bindTap($ftpExit, () => setFullTp(false));
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && document.body.classList.contains('full-tp') && !document.body.classList.contains('kbd-open')) {
+      setFullTp(false);
+    }
+  });
+
   function syncDragUI() {
-    $drag.classList.toggle('active', dragActive);
-    $drag.setAttribute('aria-pressed', String(dragActive));
-    $drag.textContent = dragActive ? 'RELEASE' : 'SELECT';
+    const label = dragActive ? 'RELEASE' : 'SELECT';
+    [$drag, $ftpDrag].forEach(el => {
+      el.classList.toggle('active', dragActive);
+      el.setAttribute('aria-pressed', String(dragActive));
+      el.textContent = label;
+    });
     $pad.classList.toggle('selecting', dragActive);
   }
 
-  function toggleDrag(e) {
-    if (e) addRipple(e);
+  function toggleDrag() {
     dragActive = !dragActive;
     syncDragUI();
     _lastHapticTs = 0;
@@ -948,12 +1522,7 @@ document.querySelectorAll('.key-btn').forEach(btn => {
     socket.emit(dragActive ? 'mouse_down' : 'mouse_up', { button: 'left' });
   }
 
-  $drag.addEventListener('touchstart', addRipple, { passive: true });
-  $drag.addEventListener('touchend', e => {
-    e.preventDefault();
-    toggleDrag();
-  });
-  $drag.addEventListener('click', toggleDrag);
+  [$drag, $ftpDrag].forEach(el => bindTap(el, toggleDrag));
 
   socket.on('disconnect', () => {
     if (dragActive) {
@@ -967,15 +1536,16 @@ document.querySelectorAll('.key-btn').forEach(btn => {
   let laserOn = false;
   function syncLaserUI(on) {
     laserOn = !!on;
-    $laser.classList.toggle('active', laserOn);
-    $laser.setAttribute('aria-pressed', String(laserOn));
-    $laser.title = laserOn ? 'Laser Pointer: ON' : 'Laser Pointer: OFF';
+    [$laser, $ftpLaser].forEach(el => {
+      el.classList.toggle('active', laserOn);
+      el.setAttribute('aria-pressed', String(laserOn));
+      el.title = laserOn ? 'Laser Pointer: ON' : 'Laser Pointer: OFF';
+    });
   }
   function toggleLaser() {
     socket.emit('laser_toggle', { enabled: !laserOn });
   }
-  $laser.addEventListener('touchend', e => { e.preventDefault(); toggleLaser(); });
-  $laser.addEventListener('click', toggleLaser);
+  [$laser, $ftpLaser].forEach(el => bindTap(el, toggleLaser));
   socket.on('laser_state', data => {
     if (data && typeof data.enabled === 'boolean') syncLaserUI(data.enabled);
   });
@@ -997,10 +1567,11 @@ document.querySelectorAll('.key-btn').forEach(btn => {
   });
 
   let lastX = 0, lastY = 0, startTime = 0, travel = 0, isTwoFinger = false;
-  let scrollLastY = 0, scrollRem = 0;
+  let scrollLastX = 0, scrollLastY = 0, scrollRem = 0;
   let pinchLastDist = 0, zoomRem = 0;
   let twoFingerMode = null, twoFingerScrollAccum = 0, twoFingerPinchAccum = 0;
   let accDx = 0, accDy = 0, remX = 0, remY = 0, rafId = null, lastEmit = 0;
+  syncOrientUI();
 
   function touchDist(t0, t1) {
     return Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
@@ -1008,6 +1579,7 @@ document.querySelectorAll('.key-btn').forEach(btn => {
 
   function initTwoFinger(t0, t1) {
     isTwoFinger = true;
+    scrollLastX = (t0.clientX + t1.clientX) / 2;
     scrollLastY = (t0.clientY + t1.clientY) / 2;
     pinchLastDist = touchDist(t0, t1);
     scrollRem = 0;
@@ -1061,10 +1633,13 @@ document.querySelectorAll('.key-btn').forEach(btn => {
         initTwoFinger(t0, t1);
         return;
       }
+      const midX = (t0.clientX + t1.clientX) / 2;
       const midY = (t0.clientY + t1.clientY) / 2;
       const dist = touchDist(t0, t1);
-      const dy = midY - scrollLastY;
+      const rot = rotateDelta(midX - scrollLastX, midY - scrollLastY, tpOrient);
+      const dy = rot.dy;
       const dDist = dist - pinchLastDist;
+      scrollLastX = midX;
       scrollLastY = midY;
       pinchLastDist = dist;
 
@@ -1102,8 +1677,9 @@ document.querySelectorAll('.key-btn').forEach(btn => {
       const dy = cy - lastY;
       lastX = cx; lastY = cy;
       travel += Math.abs(dx) + Math.abs(dy);
-      accDx += dx;
-      accDy += dy;
+      const rot = rotateDelta(dx, dy, tpOrient);
+      accDx += rot.dx;
+      accDy += rot.dy;
       if (!rafId) rafId = requestAnimationFrame(flushMove);
     }
   }, { passive: false });
@@ -1124,14 +1700,8 @@ document.querySelectorAll('.key-btn').forEach(btn => {
     }
   }, { passive: false });
 
-  function bindClickBtn(btn, button) {
-    btn.addEventListener('touchend', e => {
-      e.preventDefault();
-      socket.emit('mouse_click', { button });
-    });
-    btn.addEventListener('click', () => socket.emit('mouse_click', { button }));
-  }
-  bindClickBtn($right, 'right');
+  bindTap($right, () => socket.emit('mouse_click', { button: 'right' }));
+  bindTap($ftpRight, () => socket.emit('mouse_click', { button: 'right' }));
 })();
 
 // ── Remote Phone Keyboard ──────────────────────────────────────────────────
@@ -1172,6 +1742,7 @@ document.querySelectorAll('.key-btn').forEach(btn => {
     composing = false;
     $input.blur();
   }
+  window.scCloseKbd = closeKbd;
 
   function syncTextDiff(newVal) {
     let prefix = 0;

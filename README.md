@@ -58,21 +58,31 @@ Or use the launcher scripts:
 - **Windows:** `start.bat` (create a Desktop shortcut with `install_windows_shortcuts.ps1`)
 - **Linux:** `./start.sh` (create a Desktop shortcut with `./install_debian_shortcuts.sh`)
 
-### CLI Options
+### CLI & Desktop Launcher Options
 
 ```
-usage: slidecommander [--port PORT]
+usage: slidecommander [--gui] [--mode {wifi,hotspot,usb}] [--port PORT] [--usb] [--serial SERIAL]
 
 Options:
-  --port PORT   Port for the local web server (default: 5000, range: 1024–65535)
-  --help        Show this help message and exit
+  --gui             Open the desktop launcher GUI (choose Wi-Fi LAN, Hotspot, or USB)
+  --mode MODE       Connection mode: wifi (default), hotspot, or usb
+  --port PORT       Port for the local web server (default: 5000, range: 1024–65535)
+  --usb             Connect an Android phone over USB using `adb reverse` (no Wi-Fi needed)
+  --serial SERIAL   ADB device serial to use with --usb / --mode usb (if multiple devices are connected)
+  --help            Show this help message and exit
 ```
 
-Example:
+Examples:
 
 ```powershell
+python main.py --gui
+python main.py --mode hotspot
 python main.py --port 8080
+python main.py --usb
+python main.py --usb --port 8080 --serial R58M123456A
 ```
+
+For USB mode on Android, enable **USB Debugging**, connect the phone by cable, and open `http://127.0.0.1:5000` (or your chosen `--port`) in the phone browser. In `--usb` mode the server binds only to `127.0.0.1` and automatically removes the `adb reverse` rule on exit.
 
 ---
 
@@ -85,6 +95,8 @@ python main.py --port 8080
 | **2-Finger Drag** | Parallel vertical drag | Scroll wheel up/down |
 | **2-Finger Pinch** | Spread / pinch fingers | `Ctrl + Scroll` zoom in/out |
 | **SPEED slider** | Drag (`0.8x`–`5.0x`) | Cursor sensitivity (default `3.0x`) |
+| **Orientation** | Tap (`0°` / `90°` / `180°` / `270°`) | Rotate touchpad cursor & scroll axes only (persisted in `localStorage`) |
+| **Full Touchpad** | Tap expand icon beside Orientation | Full-viewport touchpad with floating mini bar (`SELECT`, `RIGHT`, `LASER`, Exit) |
 | **Arrows** | Tap ↑ ↓ ← → | Arrow keys |
 | **`ESC` / `WIN / SUPER` / `ALT + TAB`** | Tap button | Corresponding OS hotkey |
 | **`KEYBOARD`** | Tap button | Opens virtual keyboard input bar |

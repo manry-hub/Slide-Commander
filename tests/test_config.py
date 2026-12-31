@@ -9,6 +9,8 @@ from config import Config
 def test_default_init():
     cfg = Config()
     assert cfg.port == 5000
+    assert cfg.usb is False
+    assert cfg.serial is None
 
 
 # ── valid overrides ───────────────────────────────────────────────────────────
@@ -86,3 +88,38 @@ def test_server_url_default_port():
 def test_server_url_custom_port():
     cfg = Config(port=8888)
     assert cfg.server_url == "http://0.0.0.0:8888"
+
+
+def test_server_url_usb_mode():
+    cfg = Config(port=8888, usb=True, serial="ABC123")
+    assert cfg.server_url == "http://127.0.0.1:8888"
+    assert cfg.serial == "ABC123"
+    assert cfg.mode == "usb"
+
+
+def test_mode_usb_syncs_flag():
+    cfg = Config(mode="usb", port=5050)
+    assert cfg.usb is True
+    assert cfg.server_url == "http://127.0.0.1:5050"
+
+
+def test_mode_hotspot_and_host_ip():
+    cfg = Config(mode="hotspot", host_ip="192.168.43.10")
+    assert cfg.mode == "hotspot"
+    assert cfg.usb is False
+    assert cfg.host_ip == "192.168.43.10"
+
+
+def test_invalid_mode_raises():
+    with pytest.raises(ValueError, match="mode"):
+        Config(mode="bluetooth")
+
+
+def test_blank_host_ip_raises():
+    with pytest.raises(ValueError, match="host_ip"):
+        Config(host_ip="   ")
+
+
+def test_serial_blank_raises():
+    with pytest.raises(ValueError, match="serial"):
+        Config(usb=True, serial="   ")

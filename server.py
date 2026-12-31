@@ -9,11 +9,13 @@ WebSocket protocol: docs/ws_protocol.md
 
 from __future__ import annotations
 
+import ipaddress
 import socket
+import threading
 import time
 from typing import Callable, Optional
 
-from flask import Flask, request, send_from_directory
+from flask import Flask, jsonify, request, send_from_directory
 from flask_socketio import SocketIO, emit
 
 import keyboard
@@ -29,10 +31,30 @@ ALLOWED_ACTIONS: frozenset[str] = frozenset({
     "open", "open_ctrl_f5", "open_canva", "close", "super", "alt_tab",
 })
 
-# Module-level config set by start_server() before socketio.run()
+# Common mobile/OS hotspot IPv4 subnets for prioritizing Hotspot mode.
+_HOTSPOT_PREFIXES: tuple[str, ...] = (
+    "192.168.43.",   # Android hotspot (classic)
+    "192.168.137.",  # Windows Mobile Hotspot
+    "172.20.10.",    # iOS Personal Hotspot
+    "10.42.0.",      # Linux NetworkManager hotspot
+)
+_VIRTUAL_IFACE_PREFIXES: tuple[str, ...] = (
+    "lo", "docker", "br-", "veth", "vethernet", "virbr", "vmnet", "vmware",
+    "vboxnet", "virtualbox", "hyper-v", "tailscale", "tun", "tap", "wg",
+)
+
+# Module-level config set by start_server()
 _config: Optional[Config] = None
-# Callback injected by main.py — executes the requested OS keyboard action
+# Callback injected by main.py / gui.py — executes the requested OS keyboard action
 _keyboard_callback: Optional[Callable[[str], None]] = None
+# Optional callback notified with active Socket.IO client count changes
+_on_clients_change: Optional[Callable[[int], None]] = None
+# Connected Socket.IO session IDs
+_connected_sids: set[str] = set()
+# Active Werkzeug WSGI server instance for graceful stop/restart from GUI
+_server_lock = threading.Lock()
+_active_server = None
+_stop_requested = threading.Event()
 # Best-effort slide counter — updated on every navigation command.
 # Exposed in every ack payload so the phone UI can display the current slide.
 _slide_counter: int = 1
@@ -41,21 +63,147 @@ _slide_counter: int = 1
 _held_buttons: dict[str, set[str]] = {}
 
 
-def get_local_ip() -> str:
-    """
-    Return the machine's LAN IP address (never 127.0.0.1).
+def is_hotspot_candidate(iface: str, ip: str) -> bool:
+    """Return True if an interface name or IPv4 address looks like a hotspot."""
+    name = iface.lower()
+    if name.startswith(("ap", "softap", "hotspot")) or "wi-fi direct" in name or "local area connection*" in name:
+        return True
+    return ip.startswith(_HOTSPOT_PREFIXES)
 
-    Uses a UDP connect trick from Algorithm 10.3 in SlideCommander_Project_Plan.md:
-    connecting a datagram socket to an external address forces the OS to select
-    the correct outbound interface — no packet is actually sent.
-    Falls back to 127.0.0.1 if no network is available.
-    """
+
+def _is_virtual_iface(iface: str) -> bool:
+    return iface.lower().startswith(_VIRTUAL_IFACE_PREFIXES)
+
+
+def _udp_probe_ip() -> Optional[str]:
+    """Return the outbound LAN IPv4 selected by the OS routing table, or None."""
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.connect(("8.8.8.8", 80))
-            return s.getsockname()[0]
+            ip = s.getsockname()[0]
+            if ip and not ip.startswith("127."):
+                return ip
     except OSError:
-        return "127.0.0.1"
+        return None
+    return None
+
+
+def list_local_ips(include_virtual: bool = False) -> list[tuple[str, str]]:
+    """
+    Return active non-loopback IPv4 addresses as `(interface, ip)` tuples.
+
+    Works offline (e.g. mobile hotspot with mobile data off) by enumerating
+    interfaces via `psutil` when available, with stdlib socket fallbacks.
+    """
+    found: dict[str, str] = {}
+    items: list[tuple[str, str]] = []
+
+    try:
+        import psutil  # type: ignore
+
+        stats = {}
+        try:
+            stats = psutil.net_if_stats()
+        except Exception:
+            stats = {}
+
+        for iface, addrs in psutil.net_if_addrs().items():
+            st = stats.get(iface)
+            if st is not None and not st.isup:
+                continue
+            if not include_virtual and _is_virtual_iface(iface):
+                continue
+            for addr in addrs:
+                if addr.family != socket.AF_INET:
+                    continue
+                ip = addr.address
+                try:
+                    parsed = ipaddress.IPv4Address(ip)
+                except ValueError:
+                    continue
+                if parsed.is_loopback or parsed.is_link_local or parsed.is_unspecified:
+                    continue
+                if ip not in found:
+                    found[ip] = iface
+                    items.append((iface, ip))
+    except ImportError:
+        pass
+    except Exception:
+        pass
+
+    # Fallback via UDP routing probe (fast, zero packets sent).
+    probe_ip = _udp_probe_ip()
+    if probe_ip and probe_ip not in found:
+        found[probe_ip] = "default"
+        items.append(("default", probe_ip))
+
+    # Additional stdlib hostname lookup fallback when psutil is missing.
+    if not items:
+        try:
+            for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+                ip = info[4][0]
+                parsed = ipaddress.IPv4Address(ip)
+                if parsed.is_loopback or parsed.is_link_local or parsed.is_unspecified:
+                    continue
+                if ip not in found:
+                    found[ip] = "lan"
+                    items.append(("lan", ip))
+        except (OSError, ValueError):
+            pass
+
+    def _sort_key(pair: tuple[str, str]) -> tuple[int, int, str, str]:
+        iface, ip = pair
+        name = iface.lower()
+        is_hs = 0 if is_hotspot_candidate(iface, ip) else 1
+        is_wifi = 0 if name.startswith(("wl", "wi-fi", "wifi", "airport")) else 1
+        is_probe = 0 if (probe_ip and ip == probe_ip) else 1
+        return (is_probe, is_hs, is_wifi, name)
+
+    items.sort(key=_sort_key)
+    return items
+
+
+def get_local_ip(prefer_hotspot: bool = False) -> str:
+    """
+    Return the machine's best LAN/Hotspot IPv4 address (falls back to 127.0.0.1).
+
+    Unlike a bare UDP `8.8.8.8` probe, this also works when connected to an
+    offline mobile hotspot without internet/default gateway.
+    """
+    candidates = list_local_ips()
+    if prefer_hotspot:
+        for iface, ip in candidates:
+            if is_hotspot_candidate(iface, ip):
+                return ip
+
+    probe_ip = _udp_probe_ip()
+    if probe_ip:
+        return probe_ip
+
+    if candidates:
+        return candidates[0][1]
+    return "127.0.0.1"
+
+
+def get_server_info() -> dict:
+    """Return metadata about the active connection mode for the phone UI."""
+    cfg = _config
+    mode = cfg.mode if cfg else "wifi"
+    port = cfg.port if cfg else 5000
+    if mode == "usb":
+        ip = "127.0.0.1"
+    elif cfg and cfg.host_ip:
+        ip = cfg.host_ip
+    else:
+        ip = get_local_ip(prefer_hotspot=(mode == "hotspot"))
+    return {
+        "mode": mode,
+        "port": port,
+        "ip": ip,
+        "url": f"http://{ip}:{port}",
+        "usb_url": f"http://127.0.0.1:{port}",
+        "clients": len(_connected_sids),
+    }
 
 
 def _now_ms() -> int:
@@ -89,21 +237,41 @@ def index():
     return send_from_directory(app.static_folder, "index.html")
 
 
+@app.route("/api/info")
+def api_info():
+    return jsonify(get_server_info())
+
+
 # ── WebSocket event handlers ──────────────────────────────────────────────────
+
+def _notify_clients() -> None:
+    cb = _on_clients_change
+    if cb is not None:
+        try:
+            cb(len(_connected_sids))
+        except Exception:
+            pass
+
 
 @socketio.on("connect")
 def handle_connect():
-    print(f"  [WS] client connected    sid={request.sid}")
+    sid = request.sid
+    _connected_sids.add(sid)
+    _notify_clients()
+    print(f"  [WS] client connected    sid={sid}")
     emit("laser_state", {"enabled": laser.is_enabled()})
+    emit("server_info", get_server_info())
 
 
 @socketio.on("disconnect")
 def handle_disconnect():
     sid = request.sid
+    _connected_sids.discard(sid)
     held = _held_buttons.pop(sid, None)
     if held:
         for button in held:
             keyboard.mouse_button_up(button)
+    _notify_clients()
     print(f"  [WS] client disconnected sid={sid}")
 
 
@@ -233,26 +401,84 @@ def handle_laser_toggle(data: dict | None = None):
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
-def start_server(cfg: Config, keyboard_callback: Optional[Callable[[str], None]] = None) -> None:
+def stop_server() -> None:
+    """Stop the currently running Werkzeug server (safe to call from another thread)."""
+    global _active_server
+    _stop_requested.set()
+    with _server_lock:
+        srv = _active_server
+        _active_server = None
+    if srv is not None:
+        try:
+            srv.shutdown()
+        except Exception:
+            pass
+        try:
+            srv.server_close()
+        except Exception:
+            pass
+
+
+def start_server(
+    cfg: Config,
+    keyboard_callback: Optional[Callable[[str], None]] = None,
+    on_clients_change: Optional[Callable[[int], None]] = None,
+    on_ready: Optional[Callable[[dict], None]] = None,
+) -> None:
     """
     Initialise module state and start the Flask-SocketIO server.
-    Binds to 0.0.0.0 so LAN clients (phones) can reach it.
-    This call blocks until the server is stopped (Ctrl+C).
+    Binds to 0.0.0.0 for wifi/hotspot or 127.0.0.1 for usb.
+    Blocks until stopped via Ctrl+C or `stop_server()`.
     """
-    global _config, _keyboard_callback, _slide_counter
+    global _config, _keyboard_callback, _on_clients_change, _slide_counter, _active_server
+    _stop_requested.clear()
     _config = cfg
     _keyboard_callback = keyboard_callback
+    _on_clients_change = on_clients_change
     _slide_counter = 1
+    _connected_sids.clear()
+    _held_buttons.clear()
 
-    local_ip = get_local_ip()
-    print(f"  [SERVER] LAN IP detected: {local_ip}")
-    print(f"  [SERVER] listening on 0.0.0.0:{cfg.port}")
+    bind_host = "127.0.0.1" if cfg.usb else "0.0.0.0"
+    info = get_server_info()
+    if cfg.usb:
+        print("  [SERVER] mode: USB (adb reverse)")
+    else:
+        label = "Hotspot" if cfg.mode == "hotspot" else "Wi-Fi LAN"
+        print(f"  [SERVER] mode: {label} ({info['ip']})")
+    print(f"  [SERVER] listening on {bind_host}:{cfg.port}")
     keyboard.warmup()
-    socketio.run(
-        app,
-        host="0.0.0.0",
-        port=cfg.port,
-        use_reloader=False,
-        log_output=False,
-        allow_unsafe_werkzeug=True,
-    )
+
+    if _stop_requested.is_set():
+        return
+
+    from werkzeug.serving import make_server
+
+    srv = make_server(bind_host, cfg.port, app, threaded=True)
+    with _server_lock:
+        if _stop_requested.is_set():
+            try:
+                srv.server_close()
+            except Exception:
+                pass
+            return
+        _active_server = srv
+    if on_ready is not None:
+        try:
+            on_ready(info)
+        except Exception:
+            pass
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        with _server_lock:
+            if _active_server is srv:
+                _active_server = None
+        try:
+            srv.server_close()
+        except Exception:
+            pass
+        _connected_sids.clear()
+        _notify_clients()

@@ -7,7 +7,6 @@ no-exception guarantee, and graceful degradation without qrcode installed.
 """
 
 import sys
-import pytest
 import qr_display
 
 
