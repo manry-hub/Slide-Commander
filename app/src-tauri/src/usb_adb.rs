@@ -1,6 +1,8 @@
 use serde::Serialize;
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct AdbDevice {
@@ -127,17 +129,113 @@ pub fn find_adb(resource_dir: Option<&Path>) -> Option<PathBuf> {
     None
 }
 
-fn run_adb(adb_path: &Path, args: &[&str]) -> Result<std::process::Output, String> {
-    let mut cmd = Command::new(adb_path);
-    cmd.args(args);
+const ADB_TIMEOUT: Duration = Duration::from_secs(8);
+
+fn configure_adb_command(cmd: &mut Command) {
+    cmd.stdin(Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
-    cmd.output()
-        .map_err(|e| format!("Failed to run adb ({}): {}", adb_path.display(), e))
+}
+
+/// Start the ADB daemon with stdio detached from any pipes so `adb fork-server`
+/// on Windows never holds our stdout/stderr handles open.
+fn ensure_adb_server(adb_path: &Path) {
+    if !cfg!(windows) {
+        return;
+    }
+    let mut cmd = Command::new(adb_path);
+    cmd.arg("start-server")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    configure_adb_command(&mut cmd);
+    if let Ok(mut child) = cmd.spawn() {
+        let deadline = Instant::now() + ADB_TIMEOUT;
+        loop {
+            match child.try_wait() {
+                Ok(Some(_)) => break,
+                Ok(None) if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(40));
+                }
+                _ => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break;
+                }
+            }
+        }
+    }
+}
+
+fn run_adb(adb_path: &Path, args: &[&str]) -> Result<std::process::Output, String> {
+    if !matches!(args.first().copied(), Some("start-server" | "kill-server")) {
+        ensure_adb_server(adb_path);
+    }
+
+    let mut cmd = Command::new(adb_path);
+    cmd.args(args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    configure_adb_command(&mut cmd);
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Failed to run adb ({}): {}", adb_path.display(), e))?;
+
+    let stdout_pipe = child.stdout.take();
+    let stderr_pipe = child.stderr.take();
+
+    let stdout_reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut out) = stdout_pipe {
+            let _ = out.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let stderr_reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut err) = stderr_pipe {
+            let _ = err.read_to_end(&mut buf);
+        }
+        buf
+    });
+
+    let deadline = Instant::now() + ADB_TIMEOUT;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break st,
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = stdout_reader.join();
+                let _ = stderr_reader.join();
+                return Err(format!(
+                    "adb {} timed out after {}s",
+                    args.join(" "),
+                    ADB_TIMEOUT.as_secs()
+                ));
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("Failed waiting for adb: {}", e));
+            }
+        }
+    };
+
+    let stdout = stdout_reader.join().unwrap_or_default();
+    let stderr = stderr_reader.join().unwrap_or_default();
+    Ok(std::process::Output {
+        status,
+        stdout,
+        stderr,
+    })
 }
 
 pub fn parse_devices_output(output: &str) -> Vec<AdbDevice> {

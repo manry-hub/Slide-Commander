@@ -63,9 +63,11 @@ fn list_interfaces(mode: ConnectionMode) -> Vec<NetworkInterface> {
 }
 
 #[tauri::command]
-fn list_adb_devices(app: AppHandle) -> Result<Vec<AdbDevice>, String> {
+async fn list_adb_devices(app: AppHandle) -> Result<Vec<AdbDevice>, String> {
     let res = resource_dir(&app);
-    usb_adb::list_devices(res.as_deref())
+    tokio::task::spawn_blocking(move || usb_adb::list_devices(res.as_deref()))
+        .await
+        .map_err(|e| format!("ADB task failed: {}", e))?
 }
 
 #[tauri::command]
@@ -93,7 +95,10 @@ async fn stop_internal(state: &AppState) {
         running.stop().await;
     }
     if let Some((port, adb)) = state.active_adb.lock().await.take() {
-        usb_adb::remove_reverse(port, adb.serial.as_deref(), adb.adb_path.as_deref());
+        let _ = tokio::task::spawn_blocking(move || {
+            usb_adb::remove_reverse(port, adb.serial.as_deref(), adb.adb_path.as_deref());
+        })
+        .await;
     }
     laser::stop();
 }
@@ -112,7 +117,11 @@ async fn start_server(
     let res_dir = resource_dir(&app);
     let (resolved_ip, adb_opt) = match mode {
         ConnectionMode::Usb => {
-            let res = usb_adb::setup_reverse(port, serial.as_deref(), res_dir.as_deref());
+            let res = tokio::task::spawn_blocking(move || {
+                usb_adb::setup_reverse(port, serial.as_deref(), res_dir.as_deref())
+            })
+            .await
+            .map_err(|e| format!("ADB reverse task failed: {}", e))?;
             if !res.ok {
                 return Err(res.message);
             }
@@ -153,7 +162,10 @@ async fn start_server(
         }
         Err(e) => {
             if let Some(adb) = adb_opt {
-                usb_adb::remove_reverse(port, adb.serial.as_deref(), adb.adb_path.as_deref());
+                let _ = tokio::task::spawn_blocking(move || {
+                    usb_adb::remove_reverse(port, adb.serial.as_deref(), adb.adb_path.as_deref());
+                })
+                .await;
             }
             Err(e)
         }
@@ -178,6 +190,14 @@ async fn stop_server(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result<
     Ok(())
 }
 
+fn show_main_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
 fn main() {
     let shared_state = Arc::new(AppState {
         running: AsyncMutex::new(None),
@@ -199,12 +219,7 @@ fn main() {
                 .tooltip("SlideCommander")
                 .menu(&menu)
                 .on_menu_event(|app, event| match event.id.as_ref() {
-                    "show" => {
-                        if let Some(win) = app.get_webview_window("main") {
-                            let _ = win.show();
-                            let _ = win.set_focus();
-                        }
-                    }
+                    "show" => show_main_window(app),
                     "quit" => {
                         app.exit(0);
                     }
@@ -217,10 +232,7 @@ fn main() {
                         ..
                     } = event
                     {
-                        if let Some(win) = tray.app_handle().get_webview_window("main") {
-                            let _ = win.show();
-                            let _ = win.set_focus();
-                        }
+                        show_main_window(tray.app_handle());
                     }
                 })
                 .build(app)?;

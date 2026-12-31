@@ -17,7 +17,13 @@ impl EnigoBackend {
 
     fn ensure(&mut self) -> Result<&mut Enigo, String> {
         if self.inner.is_none() {
-            let e = Enigo::new(&Settings::default())
+            // Enable native relative MOUSEEVENTF_MOVE on Windows so cursor movement
+            // crosses multi-monitor setups instead of clamping to primary SM_CXSCREEN.
+            let settings = Settings {
+                windows_subject_to_mouse_speed_and_acceleration_level: true,
+                ..Settings::default()
+            };
+            let e = Enigo::new(&settings)
                 .map_err(|e| format!("Failed to initialize Enigo: {}", e))?;
             self.inner = Some(e);
         }

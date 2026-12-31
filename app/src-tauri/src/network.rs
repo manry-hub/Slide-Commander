@@ -27,6 +27,22 @@ const VIRTUAL_IFACE_PREFIXES: &[&str] = &[
     "wg",
 ];
 
+const VIRTUAL_DESC_KEYWORDS: &[&str] = &[
+    "virtualbox",
+    "vmware",
+    "hyper-v",
+    "vethernet",
+    "tap-windows",
+    "wintun",
+    "tailscale",
+    "zerotier",
+    "wireguard",
+    "npcap",
+    "km-test",
+    "loopback",
+    "tunnel",
+];
+
 #[derive(Debug, Clone, Serialize)]
 pub struct NetworkInterface {
     pub iface: String,
@@ -52,6 +68,88 @@ pub fn is_virtual_iface(iface: &str) -> bool {
     VIRTUAL_IFACE_PREFIXES.iter().any(|p| lower.starts_with(p))
 }
 
+pub fn is_virtual_description(desc: &str) -> bool {
+    let lower = desc.to_lowercase();
+    // Windows Mobile Hotspot uses "Microsoft Wi-Fi Direct Virtual Adapter".
+    if lower.contains("wi-fi direct") {
+        return false;
+    }
+    VIRTUAL_DESC_KEYWORDS.iter().any(|kw| lower.contains(kw))
+}
+
+#[cfg(target_os = "windows")]
+unsafe fn wide_ptr_to_string(ptr: *const u16) -> String {
+    if ptr.is_null() {
+        return String::new();
+    }
+    let mut len = 0usize;
+    while *ptr.add(len) != 0 {
+        len += 1;
+    }
+    String::from_utf16_lossy(std::slice::from_raw_parts(ptr, len))
+}
+
+#[cfg(target_os = "windows")]
+fn windows_virtual_adapters() -> HashSet<String> {
+    use windows_sys::Win32::Foundation::{ERROR_BUFFER_OVERFLOW, ERROR_SUCCESS};
+    use windows_sys::Win32::NetworkManagement::IpHelper::{
+        GetAdaptersAddresses, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER,
+        GAA_FLAG_SKIP_MULTICAST, IP_ADAPTER_ADDRESSES_LH,
+    };
+    use windows_sys::Win32::Networking::WinSock::AF_INET;
+
+    const IF_TYPE_SOFTWARE_LOOPBACK: u32 = 24;
+    const IF_TYPE_TUNNEL: u32 = 131;
+
+    let flags =
+        GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+    let mut size: u32 = 16 * 1024;
+    let mut buf = vec![0u8; size as usize];
+
+    for _ in 0..3 {
+        let rc = unsafe {
+            GetAdaptersAddresses(
+                AF_INET as u32,
+                flags,
+                std::ptr::null(),
+                buf.as_mut_ptr() as *mut IP_ADAPTER_ADDRESSES_LH,
+                &mut size,
+            )
+        };
+        if rc == ERROR_BUFFER_OVERFLOW {
+            buf.resize(size as usize, 0);
+            continue;
+        }
+        if rc != ERROR_SUCCESS {
+            return HashSet::new();
+        }
+
+        let mut out = HashSet::new();
+        let mut ptr = buf.as_ptr() as *const IP_ADAPTER_ADDRESSES_LH;
+        while !ptr.is_null() {
+            let adapter = unsafe { &*ptr };
+            let friendly = unsafe { wide_ptr_to_string(adapter.FriendlyName) };
+            let desc = unsafe { wide_ptr_to_string(adapter.Description) };
+            let is_virtual_type = matches!(
+                adapter.IfType,
+                IF_TYPE_SOFTWARE_LOOPBACK | IF_TYPE_TUNNEL
+            );
+            if !friendly.is_empty() && (is_virtual_type || is_virtual_description(&desc)) {
+                out.insert(friendly.to_lowercase());
+            }
+            ptr = adapter.Next;
+        }
+        return out;
+    }
+
+    HashSet::new()
+}
+
+#[cfg(not(target_os = "windows"))]
+fn windows_virtual_adapters() -> HashSet<String> {
+    HashSet::new()
+}
+
 fn is_usable_ipv4(ip: Ipv4Addr) -> bool {
     !ip.is_loopback() && !ip.is_link_local() && !ip.is_unspecified()
 }
@@ -69,10 +167,13 @@ pub fn list_local_ips() -> Vec<NetworkInterface> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     let probe = udp_probe_ip();
+    let win_virtual = windows_virtual_adapters();
 
     if let Ok(ifaces) = if_addrs::get_if_addrs() {
         for iface in ifaces {
-            if is_virtual_iface(&iface.name) {
+            if is_virtual_iface(&iface.name)
+                || win_virtual.contains(&iface.name.to_lowercase())
+            {
                 continue;
             }
             if let IpAddr::V4(v4) = iface.ip() {
@@ -165,5 +266,14 @@ mod tests {
         assert!(is_virtual_iface("tailscale0"));
         assert!(!is_virtual_iface("wlan0"));
         assert!(!is_virtual_iface("Wi-Fi"));
+    }
+
+    #[test]
+    fn filters_windows_virtual_descriptions_but_keeps_hotspot() {
+        assert!(is_virtual_description("VirtualBox Host-Only Ethernet Adapter"));
+        assert!(is_virtual_description("Hyper-V Virtual Ethernet Adapter"));
+        assert!(is_virtual_description("VMware Virtual Ethernet Adapter for VMnet8"));
+        assert!(!is_virtual_description("Intel(R) Wi-Fi 6E AX210 160MHz"));
+        assert!(!is_virtual_description("Microsoft Wi-Fi Direct Virtual Adapter"));
     }
 }
