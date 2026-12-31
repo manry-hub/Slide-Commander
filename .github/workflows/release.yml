@@ -6,6 +6,9 @@ on:
       - "v3.*"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     strategy:
@@ -76,6 +79,25 @@ jobs:
           projectPath: app
           args: --bundles ${{ matrix.targets }}
           tagName: ${{ github.ref_name }}
-          releaseName: "SlideCommander ${{ github.ref_name }}"
-          releaseDraft: true
+          releaseName: "${{ github.ref_name }}"
+          releaseBody: |
+            Full **Tauri v2** desktop release of SlideCommander (no Python required).
+
+            ### Highlights
+            - 3 unified connection modes: **Wi-Fi LAN**, **Hotspot** (offline-ready), and **USB (Android)** with bundled `adb`.
+            - Windows NSIS installer automatically configures the Windows Firewall rule for `slidecommander.exe`.
+            - Linux `.deb` automatically installs the `/dev/uinput` udev rule and GNOME Shell laser overlay extension.
+            - Embedded offline phone remote UI (`static/index.html`) with touchpad, 2-finger scroll, pinch-to-zoom, orientation, full touchpad, keyboard, laser toggle, timer, wake lock, and mode switcher.
+
+            ### Fixed
+            - Resolved Windows `adb` daemon pipe hang, virtual adapter filtering, and multi-monitor/tray issues (`bfba8ba`).
+            - Fixed `laser_toggle` broadcasting (`socketioxide` async `.await`) and Enigo vertical scroll/zoom direction.
+            - Fixed Windows `Ctrl+Alt+P` (`open_canva`) using `Key::P` and stripped verbatim `\\?\` prefix for bundled `adb.exe`.
+            - Removed legacy Python stack (archived under git tag `legacy-python`) and updated documentation for Tauri v2.
+
+            ### Assets
+            - **Windows:** `SlideCommander_*_x64-setup.exe`
+            - **Linux (Debian/Ubuntu):** `SlideCommander_*_amd64.deb`
+            - **macOS:** `SlideCommander_*.dmg`
+          releaseDraft: false
           prerelease: false

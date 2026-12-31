@@ -27,6 +27,7 @@ const VIRTUAL_IFACE_PREFIXES: &[&str] = &[
     "wg",
 ];
 
+#[cfg(any(target_os = "windows", test))]
 const VIRTUAL_DESC_KEYWORDS: &[&str] = &[
     "virtualbox",
     "vmware",
@@ -68,6 +69,7 @@ pub fn is_virtual_iface(iface: &str) -> bool {
     VIRTUAL_IFACE_PREFIXES.iter().any(|p| lower.starts_with(p))
 }
 
+#[cfg(any(target_os = "windows", test))]
 pub fn is_virtual_description(desc: &str) -> bool {
     let lower = desc.to_lowercase();
     // Windows Mobile Hotspot uses "Microsoft Wi-Fi Direct Virtual Adapter".

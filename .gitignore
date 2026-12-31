@@ -1,43 +1,17 @@
-# ── Vosk model ────────────────────────────────────────────────────────────────
-# Large binary (~1.8 GB). Download instructions are in research_log.md Section 2.2.
-vosk-model-*/
-
-# ── Recorded test audio ───────────────────────────────────────────────────────
-# Personal voice recordings — not reproducible by others, not needed in repo.
-test_audio/
-
-# ── Benchmark output ──────────────────────────────────────────────────────────
-# Generated files — re-created by running the benchmark script.
-results.json
-results_base.json
-bench_out.txt
-bench_base.txt
-bench_err.txt
-keyboard_test_results.json
-qr_test_results.json
-websocket_results.json
-*.qr.png
-qr_test.png
-
-# ── Python ────────────────────────────────────────────────────────────────────
-__pycache__/
-*.py[cod]
-*.pyo
-.venv/
-venv/
-env/
-*.egg-info/
-dist/
-build/
+# ── Tauri desktop build artifacts & bundled binaries ──────────────────────────
+app/node_modules/
+app/src-tauri/target/
+app/src-tauri/gen/
+app/src-tauri/resources/adb/*
+!app/src-tauri/resources/adb/.gitkeep
 
 # ── OS noise ──────────────────────────────────────────────────────────────────
 .DS_Store
 Thumbs.db
 desktop.ini
 
-# Tauri desktop build artifacts & bundled binaries
-app/node_modules/
-app/src-tauri/target/
-app/src-tauri/gen/
-app/src-tauri/resources/adb/*
-!app/src-tauri/resources/adb/.gitkeep
+# ── Misc build / temp output ──────────────────────────────────────────────────
+dist/
+build/
+tmp-pt/
+*.qr.png

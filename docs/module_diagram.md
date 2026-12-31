@@ -1,124 +1,66 @@
-# SlideCommander — Module Dependency Graph
+# SlideCommander — Module Architecture (Tauri v2)
 
-**Task ref:** 2.1 · **Phase:** Design · **Created:** 2026-05-22
+SlideCommander v3 is a single-binary **Tauri v2** desktop application written in **Rust** with vanilla HTML/CSS/JS frontends for both the laptop launcher (`app/desktop-ui/`) and the embedded offline phone remote (`static/index.html`).
 
 ---
 
-## Architectural Summary
+## Module Summary
 
-SlideCommander is organised as a strict **layered dependency tree** with six Python modules.
-Each layer may only import from layers below it; no module ever imports from a module at the
-same level or above it. This single rule makes circular imports structurally impossible.
-
-| Layer | Module | Role |
+| Module | Path | Responsibility |
 |---|---|---|
-| 0 — Foundation | `config.py` | Immutable dataclass holding every runtime value (port, model path, flags). Imported by everyone; imports nothing from the project. |
-| 1 — Leaf workers | `keyboard.py` | Translates command names (`"next"`, `"back"`, `"close"`, `"super"`, …) and mouse events (`move_mouse`, `click_mouse`, `scroll_mouse`) to OS input via `PyAutoGUI` (Windows/macOS/X11) or `evdev.UInput` (Linux Wayland). |
-| 1 — Leaf workers | `qr_display.py` | Generates and prints the terminal ASCII QR code. Needs only the server URL from Config. |
-| 2 — Input handlers | `voice.py` | Captures microphone audio, runs faster-whisper keyword spotting, and calls `keyboard.execute()` directly on a match. Does **not** import `server.py`. |
-| 2 — Input handlers | `server.py` | Runs the Flask + Flask-SocketIO HTTP/WebSocket server. Receives button-press events from the phone and calls `keyboard.execute()`. Does **not** import `voice.py`. |
-| 3 — Entry point | `main.py` | Parses CLI args, builds a `Config`, starts `server`, starts `voice` in a background thread, prints the QR code, then blocks until shutdown. Imports every other module but is imported by none. |
-
-Both input handlers (`voice.py` and `server.py`) converge on `keyboard.py` as the **single
-command executor**. This means every slide action — whether triggered by a button tap or a
-spoken word — travels through one code path, making the key-press logic easy to test in
-isolation.
+| Entry & tray | `app/src-tauri/src/main.rs` | Wires Tauri commands, system tray (`Show` / `Quit`), window close-to-tray, and clean shutdown (`stop_internal` + `laser::shutdown`). |
+| Config | `app/src-tauri/src/config.rs` | `ConnectionMode` (`wifi` / `hotspot` / `usb`) and `AppConfig` validation (`1024–65535`, bind host `0.0.0.0` vs `127.0.0.1`). |
+| Network | `app/src-tauri/src/network.rs` | Active IPv4 enumeration, hotspot subnet/interface detection, virtual adapter filtering (Linux & Windows descriptions), and offline fallback. |
+| USB ADB | `app/src-tauri/src/usb_adb.rs` | Bundled/system `adb` discovery (with Windows verbatim `\\?\` stripping & `CREATE_NO_WINDOW`), device listing, `adb reverse` setup/cleanup. |
+| HTTP server | `app/src-tauri/src/server.rs` | Axum server serving embedded `static/` assets (`index.html`, `socket.io.min.js`, `wake.mp4`), `GET /api/info`, live `set_display_ip`, and graceful shutdown releasing held mouse buttons. |
+| Socket.IO handlers | `app/src-tauri/src/ws_handlers.rs` | `socketioxide` namespace `/` handlers matching `docs/ws_protocol.md`. |
+| Input controller | `app/src-tauri/src/input/mod.rs` | Dispatches between Linux Wayland UInput and cross-platform Enigo behind a `Mutex`. |
+| UInput backend | `app/src-tauri/src/input/uinput.rs` | Virtual keyboard & mouse via `evdev` (`/dev/uinput`) on Linux Wayland. |
+| Enigo backend | `app/src-tauri/src/input/enigo_backend.rs` | Native OS input for Windows, macOS, and Linux X11 (with inverted vertical scroll delta and Windows `Key::P` for `Ctrl+Alt+P`). |
+| Laser overlay | `app/src-tauri/src/laser.rs` | Click-through tapering red laser trail — double-buffered Win32 overlay on Windows and GNOME Shell extension D-Bus call on Linux. |
+| Desktop UI | `app/desktop-ui/` | Compact launcher window: 3-mode tabs, IP/ADB selector, port input, SVG QR code, copy/open URL, live client status. |
+| Phone UI | `static/` | Self-contained offline remote UI embedded into the binary via `include_str!` / `include_bytes!`. |
+| GNOME extension | `gnome_extension/slidecommander-laser@slidecommander/` | Wayland-compatible transparent laser overlay exposed over session D-Bus (`org.slidecommander.Laser`). |
 
 ---
 
-## Dependency Diagram
+## Architecture Diagram
 
 ```mermaid
-graph TD
-    main["<b>main.py</b><br/>Entry point · CLI args · startup sequence"]
-    server["<b>server.py</b><br/>Flask · Flask-SocketIO · HTTP + WebSocket hub"]
-    voice["<b>voice.py</b><br/>faster-whisper · audio capture · keyword spotting"]
-    keyboard["<b>keyboard.py</b><br/>PyAutoGUI / evdev UInput · keyboard + mouse"]
-    qr["<b>qr_display.py</b><br/>qrcode + Pillow · ASCII QR · terminal output"]
-    config["<b>config.py</b><br/>Dataclass · all defaults · CLI-override values"]
+flowchart TD
+  Phone["Phone Browser (static/index.html)"]
+  DesktopUI["Desktop Launcher (app/desktop-ui)"]
+  Main["main.rs (Tauri commands + tray)"]
+  Config["config.rs"]
+  Network["network.rs"]
+  UsbAdb["usb_adb.rs"]
+  Server["server.rs (Axum HTTP + embedded static/)"]
+  Ws["ws_handlers.rs (socketioxide)"]
+  Input["input/mod.rs"]
+  UInput["input/uinput.rs (Linux Wayland)"]
+  Enigo["input/enigo_backend.rs (Win/X11/macOS)"]
+  Laser["laser.rs (Win32 / GNOME D-Bus)"]
 
-    main --> server
-    main --> voice
-    main --> qr
-    main --> config
-
-    server --> keyboard
-    server --> config
-
-    voice --> keyboard
-    voice --> config
-
-    keyboard --> config
-
-    qr --> config
+  DesktopUI <-->|"invoke / events"| Main
+  Phone <-->|"HTTP + Socket.IO v4"| Server
+  Server --> Ws
+  Main --> Config
+  Main --> Network
+  Main --> UsbAdb
+  Main --> Server
+  Main --> Laser
+  Server --> Config
+  Server --> Input
+  Ws --> Input
+  Ws --> Laser
+  Input --> UInput
+  Input --> Enigo
 ```
 
-**Legend:** Arrow `A → B` means *A imports B* (A depends on B).
-
 ---
 
-## Import Table
+## Packaging & OS Integrations
 
-| Module | Imports from project |
-|---|---|
-| `config.py` | *(nothing)* |
-| `keyboard.py` | `config` |
-| `qr_display.py` | `config` |
-| `voice.py` | `keyboard`, `config` |
-| `server.py` | `keyboard`, `config` |
-| `main.py` | `server`, `voice`, `qr_display`, `config` |
-
----
-
-## DAG Verification
-
-A graph is acyclic if and only if a valid **topological ordering** exists.
-The ordering below satisfies every edge (each module appears before everything that imports it):
-
-```
-config  →  keyboard  →  qr_display  →  voice  →  server  →  main
-```
-
-Checking every edge against this ordering:
-
-| Edge | Earlier → Later? |
-|---|---|
-| `keyboard` → `config` | ✅ |
-| `qr_display` → `config` | ✅ |
-| `voice` → `keyboard` | ✅ |
-| `voice` → `config` | ✅ |
-| `server` → `keyboard` | ✅ |
-| `server` → `config` | ✅ |
-| `main` → `server` | ✅ |
-| `main` → `voice` | ✅ |
-| `main` → `qr_display` | ✅ |
-| `main` → `config` | ✅ |
-
-**Result: Zero circular imports. Graph is a valid DAG.**
-
----
-
-## How Circular Dependencies Were Avoided
-
-Three design decisions eliminate the risk entirely:
-
-1. **`config.py` is a pure data module.**  
-   It contains only a dataclass with fields and defaults — no logic, no imports from the
-   project. Every module can safely import it without risk of a chain forming.
-
-2. **`voice.py` calls `keyboard.py` directly instead of importing `server.py`.**  
-   The naive alternative — having `voice.py` emit a WebSocket event through `server.py` to
-   trigger a key-press — would create the chain `voice → server → keyboard` plus a potential
-   back-edge if the server ever needed to query voice state. By keeping voice-to-key as a
-   direct call, `voice.py` has no knowledge of the network layer. Any optional "voice command
-   detected" broadcast to the phone UI is handled by injecting a callback from `main.py`
-   at startup, not by a module-level import.
-
-3. **`main.py` is the sole orchestrator and is imported by nothing.**  
-   All wiring (passing Config, starting threads, binding callbacks) happens inside `main.py`.
-   This means no other module needs to reach "up" to the entry point, which is the most
-   common source of circular imports in single-file-grown codebases.
-
----
-
-*SlideCommander docs — module_diagram.md · Phase 2.1*
+- **Windows (NSIS):** `app/src-tauri/windows/hooks.nsh` adds/removes an inbound Windows Firewall rule scoped to `$INSTDIR\slidecommander.exe`.
+- **Linux (`.deb`):** `app/src-tauri/linux/99-slidecommander-uinput.rules` + `postinst.sh` / `postrm.sh` configure `/dev/uinput` permissions (`TAG+="uaccess"`), and `tauri.conf.json` installs the GNOME Shell laser extension.
+- **Bundled `adb`:** Placed in `app/src-tauri/resources/adb/` during CI builds (`.github/workflows/release.yml`) for true offline USB mode.
