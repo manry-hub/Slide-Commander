@@ -55,12 +55,13 @@ jobs:
         run: |
           mkdir -p app/src-tauri/resources/adb tmp-pt
           curl -fsSL "https://dl.google.com/android/repository/${{ matrix.pt_zip }}" -o tmp-pt/pt.zip
-          unzip -q tmp-pt/pt.zip -d tmp-pt
           if [ "${{ matrix.os }}" = "windows-latest" ]; then
+            powershell.exe -NoProfile -Command "Expand-Archive -Path 'tmp-pt/pt.zip' -DestinationPath 'tmp-pt' -Force"
             cp tmp-pt/platform-tools/adb.exe app/src-tauri/resources/adb/
             cp tmp-pt/platform-tools/AdbWinApi.dll app/src-tauri/resources/adb/
             cp tmp-pt/platform-tools/AdbWinUsbApi.dll app/src-tauri/resources/adb/
           else
+            unzip -q tmp-pt/pt.zip -d tmp-pt
             cp tmp-pt/platform-tools/adb app/src-tauri/resources/adb/
             chmod +x app/src-tauri/resources/adb/adb
           fi
